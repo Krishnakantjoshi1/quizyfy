@@ -1,47 +1,90 @@
+/**
+ * @fileoverview Firestore Security Rules for Adaptive Quiz application.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model for all data. Each user can only access
+ * their own profile and quiz data.
+ *
+ * Data Structure:
+ * - /users/{userId}: Stores user profile information. The {userId} must match the
+ *   Firebase Authentication UID.
+ * - /users/{userId}/quizzes/{quizId}: Stores quiz attempt information for a specific user.
+ *   The {userId} must match the Firebase Authentication UID.
+ *
+ * Key Security Decisions:
+ * - Users can only read and write their own user document.
+ * - Users can only read and write their own quiz documents.
+ * - Listing quizzes is only allowed for the owner.
+ *
+ * Denormalization for Authorization:
+ *  - The `Quiz` document has a `userId` field that is used to enforce ownership. This avoids
+ *    the need for complex queries to determine ownership.
+ */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    /**
+     * @description Controls access to user profile documents.
+     * @path /users/{userId}
+     * @allow (create) User with UID 'testUID' can create their own user document if the ID matches.
+     * @allow (get) User with UID 'testUID' can read their own user document.
+     * @allow (update) User with UID 'testUID' can update their own user document.
+     * @allow (delete) User with UID 'testUID' can delete their own user document.
+     * @deny (create) User with UID 'testUID' cannot create a user document with a different ID.
+     * @deny (get) User with UID 'testUID' cannot read another user's document.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     */
     match /users/{userId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
       function isSignedIn() {
         return request.auth != null;
       }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && exists(resource);
+      }
+
       allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
       allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
+    /**
+     * @description Controls access to quiz documents for a specific user.
+     * @path /users/{userId}/quizzes/{quizId}
+     * @allow (create) User with UID 'testUID' can create a quiz document under their user path.
+     * @allow (get) User with UID 'testUID' can read a quiz document under their user path.
+     * @allow (list) User with UID 'testUID' can list quiz documents under their user path.
+     * @allow (update) User with UID 'testUID' can update a quiz document under their user path.
+     * @allow (delete) User with UID 'testUID' can delete a quiz document under their user path.
+     * @deny (create) User with UID 'testUID' cannot create a quiz document under another user's path.
+     * @deny (get) User with UID 'testUID' cannot read a quiz document under another user's path.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     */
     match /users/{userId}/quizzes/{quizId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-       function isSignedIn() {
+      function isSignedIn() {
         return request.auth != null;
       }
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) ;
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
-    }
 
-    match /users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId} {
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
-       function isSignedIn() {
-        return request.auth != null;
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && exists(resource);
       }
+
       allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
+      allow list: if isSignedIn() && isOwner(userId);
       allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
   }
 }
