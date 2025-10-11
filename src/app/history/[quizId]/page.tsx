@@ -3,9 +3,8 @@
 import { useParams } from 'next/navigation';
 import { useUser, useFirestore, useMemoFirebase } from '@/firebase';
 import { useDoc } from '@/firebase/firestore/use-doc';
-import { useCollection } from '@/firebase/firestore/use-collection';
-import { Quiz, QuizAttempt } from '@/lib/types';
-import { collection, doc } from 'firebase/firestore';
+import { Quiz } from '@/lib/types';
+import { doc } from 'firebase/firestore';
 import { SiteHeader } from '@/components/site-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,15 +24,9 @@ export default function QuizDetailsPage() {
         return doc(firestore, 'users', user.uid, 'quizzes', quizId as string);
     }, [firestore, user, quizId]);
 
-    const questionsQuery = useMemoFirebase(() => {
-        if (!quizDocRef) return null;
-        return collection(quizDocRef, 'quizQuestions');
-    }, [quizDocRef]);
-
     const { data: quiz, isLoading: isQuizLoading } = useDoc<Quiz>(quizDocRef);
-    const { data: attempts, isLoading: areAttemptsLoading } = useCollection<QuizAttempt>(questionsQuery);
 
-    const isLoading = isUserLoading || isQuizLoading || areAttemptsLoading;
+    const isLoading = isUserLoading || isQuizLoading;
 
     if (isLoading) {
         return (
@@ -51,7 +44,7 @@ export default function QuizDetailsPage() {
         );
     }
     
-    if (!quiz || !attempts) {
+    if (!quiz) {
         return (
             <div className="flex flex-col min-h-screen">
                 <SiteHeader />
@@ -68,6 +61,7 @@ export default function QuizDetailsPage() {
     }
 
     const accuracy = quiz.totalQuestions > 0 ? (quiz.score / quiz.totalQuestions) * 100 : 0;
+    const attempts = quiz.attempts || [];
 
     return (
         <div className="flex flex-col min-h-screen">
@@ -79,7 +73,7 @@ export default function QuizDetailsPage() {
                             <Award className="mx-auto h-16 w-16 text-primary" />
                             <CardTitle className="font-headline text-4xl">Quiz Results</CardTitle>
                             <CardDescription className="text-lg">
-                                Taken on {format(quiz.endTime.toDate(), 'PPP p')}
+                                {quiz.endTime ? `Taken on ${format(quiz.endTime.toDate(), 'PPP p')}` : ''}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4 text-center">

@@ -110,7 +110,7 @@ function QuizComponent() {
   const handleFinishQuiz = useCallback(async () => {
     if (!user) return;
   
-    const quizData: Omit<Quiz, 'endTime' | 'id'> = {
+    const quizData = {
       userId: user.uid,
       score: score,
       totalQuestions: TOTAL_QUESTIONS,

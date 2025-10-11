@@ -2,7 +2,7 @@
 
 import { generateQuizQuestion, GenerateQuizQuestionInput } from '@/ai/flows/generate-quiz-questions';
 import { QuizQuestion, Quiz, QuizAttempt } from '@/lib/types';
-import { getFirestore, doc, addDoc, collection, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { getFirestore, addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase';
 
 export async function getNewQuestionAction(input: GenerateQuizQuestionInput): Promise<QuizQuestion> {
@@ -25,35 +25,20 @@ export async function getNewQuestionAction(input: GenerateQuizQuestionInput): Pr
   }
 }
 
-export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: Omit<Quiz, 'endTime' | 'id' | 'startTime'>, attempts: QuizAttempt[] }): Promise<string> {
+export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: Omit<Quiz, 'id' | 'startTime' | 'endTime' | 'attempts'>, attempts: QuizAttempt[] }): Promise<string> {
     const { firestore } = initializeFirebase();
     
     try {
-        // We need to set an ID for the quiz doc locally first, because question docs need to reference it.
         const quizCollectionRef = collection(firestore, 'users', quizData.userId, 'quizzes');
-        const newQuizDocRef = doc(quizCollectionRef); // Create a reference with a new ID
         
-        const batch = writeBatch(firestore);
-
-        // 1. Set the quiz document data.
-        batch.set(newQuizDocRef, {
+        const newQuizDoc = await addDoc(quizCollectionRef, {
             ...quizData,
+            attempts: attempts, // Store attempts array directly
             startTime: serverTimestamp(),
-            endTime: serverTimestamp() // Use server timestamp for accuracy
-        });
-        
-        // 2. Set the quiz question documents in the subcollection.
-        attempts.forEach(attempt => {
-            const questionDocRef = doc(collection(newQuizDocRef, 'quizQuestions')); // Doc in subcollection
-            batch.set(questionDocRef, {
-                ...attempt,
-                quizId: newQuizDocRef.id
-            });
+            endTime: serverTimestamp()
         });
 
-        await batch.commit();
-
-        return newQuizDocRef.id;
+        return newQuizDoc.id;
 
     } catch (error) {
         console.error('Error saving quiz attempt:', error);

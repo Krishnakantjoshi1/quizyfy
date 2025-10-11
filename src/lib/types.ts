@@ -10,12 +10,13 @@ export type QuizAttempt = {
 };
 
 export interface Quiz {
-    id?: string;
+    id: string;
     userId: string;
-    startTime?: Timestamp;
+    startTime: Timestamp;
     endTime: Timestamp;
     score: number;
     totalQuestions: number;
+    attempts: QuizAttempt[];
 }
 
 export interface QuizResults {

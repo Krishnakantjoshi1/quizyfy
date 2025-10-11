@@ -30,10 +30,6 @@
       "type": "object",
       "description": "Represents a quiz taken by a user.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Quiz entity."
-        },
         "userId": {
           "type": "string",
           "description": "Reference to User. (Relationship: User 1:N Quiz)"
@@ -53,36 +49,51 @@
         "totalQuestions": {
           "type": "number",
           "description": "The total number of questions in the quiz."
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/entities/QuizAttempt"
+          }
         }
       },
       "required": [
-        "id",
         "userId",
         "startTime",
         "endTime",
         "score",
-        "totalQuestions"
+        "totalQuestions",
+        "attempts"
       ]
     },
-    "QuizQuestion": {
+    "QuizAttempt": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "QuizQuestion",
+      "title": "QuizAttempt",
       "type": "object",
       "description": "Represents a question asked during a specific quiz, linking quizzes and questions.",
       "properties": {
-        "quizId": {
-          "type": "string",
-          "description": "Reference to Quiz. (Relationship: Quiz 1:N QuizQuestion)"
-        },
         "questionData": {
-            "type": "object",
-            "properties": {
-                "question": {"type": "string"},
-                "answer": {"type": "string"},
-                "options": {"type": "array", "items": {"type": "string"}},
-                "topic": {"type": "string"},
-                "difficulty": {"type": "string"}
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string"
+            },
+            "answer": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "topic": {
+              "type": "string"
+            },
+            "difficulty": {
+              "type": "string"
             }
+          }
         },
         "userAnswer": {
           "type": "string",
@@ -94,7 +105,6 @@
         }
       },
       "required": [
-        "quizId",
         "questionData",
         "userAnswer",
         "isCorrect"
@@ -143,32 +153,8 @@
             }
           ]
         }
-      },
-      {
-        "path": "/users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}",
-        "definition": {
-          "entityName": "QuizQuestion",
-          "schema": {
-            "$ref": "#/backend/entities/QuizQuestion"
-          },
-          "description": "Stores the questions and answers for a specific quiz taken by a user.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The Firebase Authentication UID of the user."
-            },
-            {
-              "name": "quizId",
-              "description": "The unique identifier for the quiz attempt."
-            },
-            {
-              "name": "quizQuestionId",
-              "description": "The unique identifier for the quiz question."
-            }
-          ]
-        }
       }
     ],
-    "reasoning": "The Firestore structure is designed to store user quiz attempt history and support analytics. It leverages path-based ownership for user-specific data and denormalization where necessary to ensure authorization independence. This design prioritizes simplicity, security, and scalability. User data is stored under `/users/{userId}`. Each user has a collection of quizzes under `/users/{userId}/quizzes/{quizId}`. The quiz documents contain basic quiz metadata such as `startTime`, `endTime`, and `score`. Each quiz has a subcollection of questions at `/users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}`. This structure allows for efficient querying of a user's quiz history and the questions asked in each quiz. The path-based ownership (`/users/{userId}/...`) ensures that only the authenticated user can access their own data. No denormalization is required as authorization is based on path. Since the Quizzes are located under the user id, rules can be efficiently created to only allow a user to access their own quizzes and quiz questions."
+    "reasoning": "The Firestore structure is designed to store user quiz attempt history and support analytics. It leverages path-based ownership for user-specific data and denormalization where necessary to ensure authorization independence. This design prioritizes simplicity, security, and scalability. User data is stored under `/users/{userId}`. Each user has a collection of quizzes under `/users/{userId}/quizzes/{quizId}`. The quiz documents contain basic quiz metadata such as `startTime`, `endTime`, and `score`, and now also contain a denormalized `attempts` array holding all questions and answers for that quiz. This structure allows for efficient querying of a user's quiz history with a single document read per quiz. The path-based ownership (`/users/{userId}/...`) ensures that only the authenticated user can access their own data."
   }
 }
