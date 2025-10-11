@@ -1,21 +1,19 @@
 'use client';
 
-import { getFirestore, addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { Quiz, QuizAttempt } from '@/lib/types';
-import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { Firestore } from 'firebase/firestore';
+import { addDoc, collection, serverTimestamp, Firestore } from 'firebase/firestore';
+import { Quiz } from '@/lib/types';
+
 
 export async function saveQuizAttempt(
     firestore: Firestore,
-    quizData: Omit<Quiz, 'id' | 'startTime' | 'endTime' | 'attempts'>,
-    attempts: QuizAttempt[]
+    userId: string,
+    quizData: Omit<Quiz, 'id' | 'startTime' | 'endTime'>
 ): Promise<string> {
     try {
-        const quizCollectionRef = collection(firestore, 'users', quizData.userId, 'quizzes');
+        const quizCollectionRef = collection(firestore, 'users', userId, 'quizzes');
         
         const newQuizDoc = await addDoc(quizCollectionRef, {
             ...quizData,
-            attempts: attempts,
             startTime: serverTimestamp(),
             endTime: serverTimestamp()
         });

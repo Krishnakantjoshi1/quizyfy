@@ -132,7 +132,7 @@ function QuizComponent() {
       };
   
     try {
-        const savedQuizId = await saveQuizAttempt(firestore, quizData);
+        const savedQuizId = await saveQuizAttempt(firestore, user.uid, quizData);
         setQuizId(savedQuizId);
         localStorage.setItem('quizResults', JSON.stringify({ attempts: currentHistory, quizId: savedQuizId, score }));
         router.push(`/quiz/results`);
@@ -150,7 +150,7 @@ function QuizComponent() {
     if (!selectedAnswer || !currentQuestion) return;
 
     startTransition(() => {
-      const isCorrect = selectedAnswer === currentQuestion.answer;
+      const isCorrect = selectedAnswer.localeCompare(currentQuestion.answer) === 0;
       let newScore = score;
       if (isCorrect) {
         newScore = score + 1;
