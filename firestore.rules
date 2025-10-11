@@ -1,108 +1,53 @@
-/**
- * @fileoverview Firestore Security Rules for the Adaptive Quiz application.
- *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model, ensuring that only authenticated users can access and modify their own data.
- *
- * Data Structure:
- * All data is nested under /users/{userId}, providing a clear and secure hierarchical structure.  Quizzes are located at /users/{userId}/quizzes/{quizId} and QuizQuestions are located at /users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}.
- *
- * Key Security Decisions:
- * - User listing is disallowed to protect user privacy.
- * - Strict ownership checks are enforced for all write operations to prevent unauthorized data modification.
- *
- * Denormalization for Authorization:
- * Authorization is based on path, so no denormalization is required.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    /**
-     * @description Restricts access to the /users collection to prevent listing all users.
-     * @path /users
-     * @allow (get) A request to get a specific user document (e.g., /users/user123) if the user is authenticated.
-     * @deny (list) A request to list all users in the /users collection.
-     * @principle Prevents unauthorized enumeration of user accounts.
-     */
-    match /users {
-      allow get: if isSignedIn();
-      allow list: if false;
-    }
-
-    /**
-     * @description Manages access to user profile information.
-     * @path /users/{userId}
-     * @allow (create) A request to create a user document if the authenticated user's UID matches the {userId}.
-     * @allow (get) A request to get the user document if the authenticated user's UID matches the {userId}.
-     * @allow (update) A request to update the user document if the authenticated user's UID matches the {userId} and the document exists.
-     * @allow (delete) A request to delete the user document if the authenticated user's UID matches the {userId} and the document exists.
-     * @deny (create) A request to create a user document if the authenticated user's UID does not match the {userId}.
-     * @deny (update) A request to update the user document if the authenticated user's UID does not match the {userId}.
-     * @deny (delete) A request to delete the user document if the authenticated user's UID does not match the {userId}.
-     * @principle Enforces document ownership, allowing users to manage their own profiles.
-     */
     match /users/{userId} {
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
       allow get: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if isSignedIn() && isExistingOwner(userId);
       allow list: if false;
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
 
-    /**
-     * @description Manages access to quizzes for a specific user.
-     * @path /users/{userId}/quizzes/{quizId}
-     * @allow (create) A request to create a quiz document if the authenticated user's UID matches the {userId}.
-     * @allow (get) A request to get the quiz document if the authenticated user's UID matches the {userId}.
-     * @allow (update) A request to update the quiz document if the authenticated user's UID matches the {userId} and the document exists.
-     * @allow (delete) A request to delete the quiz document if the authenticated user's UID matches the {userId} and the document exists.
-     * @allow (list) A request to list quiz documents if the authenticated user's UID matches the {userId}.
-     * @deny (create) A request to create a quiz document if the authenticated user's UID does not match the {userId}.
-     * @deny (update) A request to update the quiz document if the authenticated user's UID does not match the {userId}.
-     * @deny (delete) A request to delete the quiz document if the authenticated user's UID does not match the {userId}.
-     * @principle Enforces document ownership, allowing users to manage their own quizzes.
-     */
     match /users/{userId}/quizzes/{quizId} {
-      allow create: if isSignedIn() && isOwner(userId);
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
       allow get: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
+      allow list: if false;
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
 
-    /**
-     * @description Manages access to quiz questions for a specific quiz.
-     * @path /users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}
-     * @allow (create) A request to create a quiz question document if the authenticated user's UID matches the {userId}.
-     * @allow (get) A request to get the quiz question document if the authenticated user's UID matches the {userId}.
-     * @allow (update) A request to update the quiz question document if the authenticated user's UID matches the {userId} and the document exists.
-     * @allow (delete) A request to delete the quiz question document if the authenticated user's UID matches the {userId} and the document exists.
-     * @allow (list) A request to list quiz question documents if the authenticated user's UID matches the {userId}.
-     * @deny (create) A request to create a quiz question document if the authenticated user's UID does not match the {userId}.
-     * @deny (update) A request to update the quiz question document if the authenticated user's UID does not match the {userId}.
-     * @deny (delete) A request to delete the quiz question document if the authenticated user's UID does not match the {userId}.
-     * @principle Enforces document ownership, allowing users to manage their own quiz questions.
-     */
     match /users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId} {
-      allow create: if isSignedIn() && isOwner(userId);
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
       allow get: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isExistingOwner(userId);
-      allow delete: if isSignedIn() && isExistingOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
+      allow list: if false;
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
-  }
-
-  // Helper functions
-  function isSignedIn() {
-    return request.auth != null;
-  }
-
-  function isOwner(userId) {
-    return request.auth.uid == userId;
-  }
-
-    function isExistingOwner(userId) {
-    return isOwner(userId) && resource != null;
   }
 }
