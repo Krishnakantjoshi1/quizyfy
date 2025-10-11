@@ -38,6 +38,25 @@ export default function QuizPage() {
   const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
   const [quizId, setQuizId] = useState<string | null>(null);
 
+  const QuestionSkeleton = () => (
+    <Card className="w-full max-w-2xl mx-auto animate-pulse">
+      <CardHeader>
+        <Skeleton className="h-6 w-1/4" />
+        <Skeleton className="h-4 w-1/2" />
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+      </CardContent>
+      <CardFooter>
+        <Skeleton className="h-12 w-32" />
+      </CardFooter>
+    </Card>
+  );
+
   useEffect(() => {
     if (!isUserLoading && !user) {
       initiateAnonymousSignIn(auth);
@@ -153,25 +172,6 @@ export default function QuizPage() {
         </div>
     );
   }
-
-  const QuestionSkeleton = () => (
-    <Card className="w-full max-w-2xl mx-auto animate-pulse">
-      <CardHeader>
-        <Skeleton className="h-6 w-1/4" />
-        <Skeleton className="h-4 w-1/2" />
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </CardContent>
-      <CardFooter>
-        <Skeleton className="h-12 w-32" />
-      </CardFooter>
-    </Card>
-  );
 
   const getOptionClass = (option: string) => {
     if (quizState !== 'feedback') return '';
