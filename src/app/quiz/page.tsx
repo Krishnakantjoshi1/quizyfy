@@ -1,0 +1,218 @@
+'use client';
+
+import { useState, useEffect, useCallback, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { AlertTriangle, Check, Loader2, Send, ChevronRight, X } from 'lucide-react';
+import { SiteHeader } from '@/components/site-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/hooks/use-toast';
+import { getNewQuestionAction } from '@/lib/actions';
+import type { QuizQuestion, QuizAttempt } from '@/lib/types';
+import { cn } from '@/lib/utils';
+
+const TOTAL_QUESTIONS = 10;
+
+export default function QuizPage() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [isPending, startTransition] = useTransition();
+
+  const [quizState, setQuizState] = useState<'loading' | 'active' | 'feedback' | 'finished' | 'error'>('loading');
+  const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
+  const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
+  const [questionNumber, setQuestionNumber] = useState(1);
+  const [score, setScore] = useState(0);
+  const [quizHistory, setQuizHistory] = useState<QuizAttempt[]>([]);
+  const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
+
+  const fetchNextQuestion = useCallback(async (history: QuizAttempt[]) => {
+    setQuizState('loading');
+    setSelectedAnswer(null);
+
+    let performanceSummary = "This is the first question of the quiz. Please provide a medium-difficulty question on a popular topic like science, history, or geography.";
+    if (history.length > 0) {
+      const lastAttempt = history[history.length - 1];
+      performanceSummary = `The user has answered ${history.length} question(s). The last question on topic '${lastAttempt.questionData.topic}' with difficulty '${lastAttempt.questionData.difficulty}' was answered ${lastAttempt.isCorrect ? 'correctly' : 'incorrectly'}. Please generate a new question that adapts to this performance.`;
+    }
+
+    try {
+      let newQuestion: QuizQuestion | null = null;
+      let retries = 0;
+      while(retries < 3 && !newQuestion) {
+        const potentialQuestion = await getNewQuestionAction({ userPerformance: performanceSummary });
+        if (!askedQuestions.includes(potentialQuestion.question)) {
+          newQuestion = potentialQuestion;
+        }
+        retries++;
+      }
+
+      if (!newQuestion) throw new Error("Failed to generate a unique question.");
+
+      setCurrentQuestion(newQuestion);
+      setAskedQuestions(prev => [...prev, newQuestion!.question]);
+      setQuizState('active');
+    } catch (error) {
+      console.error(error);
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Failed to load the next question. Please try again.',
+      });
+      setQuizState('error');
+    }
+  }, [toast, askedQuestions]);
+
+  useEffect(() => {
+    fetchNextQuestion(quizHistory);
+  }, []);
+
+  const handleSubmit = () => {
+    if (!selectedAnswer || !currentQuestion) return;
+
+    startTransition(() => {
+      const isCorrect = selectedAnswer === currentQuestion.answer;
+      if (isCorrect) {
+        setScore(prev => prev + 1);
+      }
+
+      const newAttempt: QuizAttempt = {
+        questionData: currentQuestion,
+        userAnswer: selectedAnswer,
+        isCorrect,
+      };
+      setQuizHistory(prev => [...prev, newAttempt]);
+      setQuizState('feedback');
+    });
+  };
+
+  const handleNextQuestion = () => {
+    if (questionNumber >= TOTAL_QUESTIONS) {
+      localStorage.setItem('quizResults', JSON.stringify(quizHistory));
+      router.push('/quiz/results');
+    } else {
+      setQuestionNumber(prev => prev + 1);
+      fetchNextQuestion(quizHistory);
+    }
+  };
+
+  const QuestionSkeleton = () => (
+    <Card className="w-full max-w-2xl mx-auto animate-pulse">
+      <CardHeader>
+        <Skeleton className="h-6 w-1/4" />
+        <Skeleton className="h-4 w-1/2" />
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+      </CardContent>
+      <CardFooter>
+        <Skeleton className="h-12 w-32" />
+      </CardFooter>
+    </Card>
+  );
+
+  const getOptionClass = (option: string) => {
+    if (quizState !== 'feedback') return '';
+    const isCorrectAnswer = option === currentQuestion?.answer;
+    const isSelectedAnswer = option === selectedAnswer;
+
+    if (isCorrectAnswer) return 'border-accent ring-2 ring-accent';
+    if (isSelectedAnswer && !isCorrectAnswer) return 'border-destructive ring-2 ring-destructive';
+    return 'border-muted';
+  };
+
+  return (
+    <div className="flex flex-col min-h-screen">
+      <SiteHeader />
+      <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-6 bg-background">
+        {quizState === 'error' && (
+          <Card className="w-full max-w-2xl mx-auto">
+            <CardHeader className="items-center text-center">
+                <AlertTriangle className="h-12 w-12 text-destructive" />
+                <CardTitle>An Error Occurred</CardTitle>
+                <CardDescription>We couldn't fetch a new question. Please try again.</CardDescription>
+            </CardHeader>
+            <CardFooter className="justify-center">
+                <Button onClick={() => fetchNextQuestion(quizHistory)}>Try Again</Button>
+            </CardFooter>
+          </Card>
+        )}
+
+        {(quizState === 'loading' && questionNumber > 0) && <QuestionSkeleton />}
+
+        {(quizState === 'active' || quizState === 'feedback') && currentQuestion && (
+          <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm text-muted-foreground">
+                <span>Question {questionNumber}/{TOTAL_QUESTIONS}</span>
+                <span className="font-semibold">Score: {score}</span>
+              </div>
+              <Progress value={(questionNumber / TOTAL_QUESTIONS) * 100} />
+            </div>
+
+            <Card className="w-full max-w-2xl mx-auto animate-in fade-in-50 duration-500">
+              <CardHeader>
+                <div className="flex justify-between items-center">
+                    <CardTitle className="font-headline text-2xl">{currentQuestion.topic}</CardTitle>
+                    <Badge variant="outline">{currentQuestion.difficulty}</Badge>
+                </div>
+                <CardDescription className="text-lg pt-4">{currentQuestion.question}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <RadioGroup
+                  value={selectedAnswer ?? undefined}
+                  onValueChange={setSelectedAnswer}
+                  disabled={quizState === 'feedback'}
+                  className="space-y-3"
+                >
+                  {currentQuestion.options.map((option, index) => (
+                    <Label
+                      key={index}
+                      htmlFor={`option-${index}`}
+                      className={cn(
+                        "flex items-center gap-4 rounded-lg border p-4 cursor-pointer transition-all hover:bg-muted/50",
+                        getOptionClass(option)
+                      )}
+                    >
+                      <RadioGroupItem value={option} id={`option-${index}`} />
+                      <span>{option}</span>
+                      {quizState === 'feedback' && (
+                        <>
+                          {option === currentQuestion.answer && <Check className="ml-auto h-5 w-5 text-accent" />}
+                          {option === selectedAnswer && option !== currentQuestion.answer && <X className="ml-auto h-5 w-5 text-destructive" />}
+                        </>
+                      )}
+                    </Label>
+                  ))}
+                </RadioGroup>
+              </CardContent>
+              <CardFooter>
+                {quizState === 'active' && (
+                  <Button size="lg" onClick={handleSubmit} disabled={!selectedAnswer || isPending}>
+                    {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                    Submit Answer
+                  </Button>
+                )}
+                {quizState === 'feedback' && (
+                  <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500">
+                    {questionNumber === TOTAL_QUESTIONS ? 'Finish Quiz' : 'Next Question'}
+                    <ChevronRight className="ml-2 h-4 w-4" />
+                  </Button>
+                )}
+              </CardFooter>
+            </Card>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

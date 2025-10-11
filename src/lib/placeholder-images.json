@@ -1,3 +1,10 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "quiz-hero",
+      "description": "Abstract image of interconnected nodes, representing knowledge",
+      "imageUrl": "https://picsum.photos/seed/quiz-hero/1200/600",
+      "imageHint": "neural network"
+    }
+  ]
 }
