@@ -72,10 +72,6 @@
       "type": "object",
       "description": "Represents a question asked during a specific quiz, linking quizzes and questions.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the QuizQuestion entity."
-        },
         "quizId": {
           "type": "string",
           "description": "Reference to Quiz. (Relationship: Quiz 1:N QuizQuestion)"
@@ -100,7 +96,6 @@
         }
       },
       "required": [
-        "id",
         "quizId",
         "questionData",
         "userAnswer",

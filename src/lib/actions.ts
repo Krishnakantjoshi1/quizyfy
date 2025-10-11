@@ -38,7 +38,6 @@ export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: 
         // 1. Set the quiz document data.
         batch.set(newQuizDocRef, {
             ...quizData,
-            id: newQuizDocRef.id, // Store the generated ID in the document itself.
             startTime: serverTimestamp(),
             endTime: serverTimestamp() // Use server timestamp for accuracy
         });
@@ -48,8 +47,7 @@ export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: 
             const questionDocRef = doc(collection(newQuizDocRef, 'quizQuestions')); // Doc in subcollection
             batch.set(questionDocRef, {
                 ...attempt,
-                quizId: newQuizDocRef.id,
-                // questionId is not a field in the model, removing it.
+                quizId: newQuizDocRef.id
             });
         });
 
