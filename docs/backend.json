@@ -39,14 +39,12 @@
           "description": "Reference to User. (Relationship: User 1:N Quiz)"
         },
         "startTime": {
-          "type": "string",
-          "description": "The date and time when the quiz was started.",
-          "format": "date-time"
+          "type": "object",
+          "description": "The date and time when the quiz was started. This is a Firestore Timestamp."
         },
         "endTime": {
-          "type": "string",
-          "description": "The date and time when the quiz was completed.",
-          "format": "date-time"
+          "type": "object",
+          "description": "The date and time when the quiz was completed. This is a Firestore Timestamp."
         },
         "score": {
           "type": "number",
