@@ -11,6 +11,7 @@ import type { QuizAttempt } from '@/lib/types';
 import { CheckCircle2, XCircle, Award, Target, Repeat } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
+import { Badge } from '@/components/ui/badge';
 
 export default function ResultsPage() {
   const router = useRouter();
@@ -94,13 +95,14 @@ export default function ResultsPage() {
               {results.map((attempt, index) => (
                 <AccordionItem value={`item-${index}`} key={index}>
                   <AccordionTrigger className="hover:no-underline">
-                    <div className="flex items-center gap-4 text-left">
+                    <div className="flex items-center gap-4 text-left w-full">
                       {attempt.isCorrect ? (
                         <CheckCircle2 className="h-6 w-6 text-green-500 flex-shrink-0" />
                       ) : (
                         <XCircle className="h-6 w-6 text-destructive flex-shrink-0" />
                       )}
                       <span className="flex-1">{attempt.questionData.question}</span>
+                      <Badge variant="outline" className="ml-4 whitespace-nowrap">{attempt.questionData.difficulty}</Badge>
                     </div>
                   </AccordionTrigger>
                   <AccordionContent className="space-y-3 pl-14">
