@@ -25,7 +25,7 @@ export async function getNewQuestionAction(input: GenerateQuizQuestionInput): Pr
   }
 }
 
-export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: Quiz, attempts: QuizAttempt[] }): Promise<string> {
+export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: Omit<Quiz, 'endTime' | 'id'>, attempts: QuizAttempt[] }): Promise<string> {
     const { firestore } = initializeFirebase();
     
     try {
@@ -39,6 +39,7 @@ export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: 
         batch.set(newQuizDocRef, {
             ...quizData,
             id: newQuizDocRef.id, // Store the generated ID in the document itself.
+            startTime: serverTimestamp(),
             endTime: serverTimestamp() // Use server timestamp for accuracy
         });
         
