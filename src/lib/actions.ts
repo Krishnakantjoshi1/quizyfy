@@ -25,7 +25,7 @@ export async function getNewQuestionAction(input: GenerateQuizQuestionInput): Pr
   }
 }
 
-export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: Omit<Quiz, 'endTime' | 'id'>, attempts: QuizAttempt[] }): Promise<string> {
+export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: Omit<Quiz, 'endTime' | 'id' | 'startTime'>, attempts: QuizAttempt[] }): Promise<string> {
     const { firestore } = initializeFirebase();
     
     try {
