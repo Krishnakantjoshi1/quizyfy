@@ -20,25 +20,23 @@ import type { QuizQuestion, QuizAttempt, Quiz } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
-import { Timestamp } from 'firebase/firestore';
 
 const TOTAL_QUESTIONS = process.env.NEXT_PUBLIC_TOTAL_QUESTIONS ? parseInt(process.env.NEXT_PUBLIC_TOTAL_QUESTIONS, 10) : 2;
 
 const QuestionSkeleton = () => (
-    <Card className="w-full max-w-2xl mx-auto animate-pulse">
+    <Card className="w-full max-w-2xl mx-auto">
       <CardHeader>
-        <Skeleton className="h-6 w-1/4" />
-        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-6 w-3/4" />
+        <Skeleton className="h-4 w-1/2 mt-2" />
       </CardHeader>
-      <CardContent className="space-y-4">
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
+      <CardContent className="space-y-4 pt-6">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
       </CardContent>
       <CardFooter>
-        <Skeleton className="h-12 w-32" />
+        <Skeleton className="h-12 w-40" />
       </CardFooter>
     </Card>
   );
@@ -76,6 +74,7 @@ function QuizComponent() {
   const fetchNextQuestion = useCallback(async (history: QuizAttempt[]) => {
     setQuizState('loading');
     setSelectedAnswer(null);
+    setExplanation(null);
 
     let performanceSummary = `This is the first question of the quiz. Please provide a medium-difficulty question${topic ? ` on the topic of ${topic}` : ' on a popular topic like science, history, or geography'}.`;
 
@@ -109,7 +108,7 @@ function QuizComponent() {
       console.error(error);
       toast({
         variant: 'destructive',
-        title: 'Error',
+        title: 'Error Generating Question',
         description: 'Failed to load the next question. Please try again.',
       });
       setQuizState('error');
@@ -117,43 +116,45 @@ function QuizComponent() {
   }, [toast, askedQuestions, topic]);
 
   useEffect(() => {
-    if(user) {
+    if(user && !currentQuestion) {
         fetchNextQuestion(quizHistory);
     }
-  }, [user]);
+  }, [user, currentQuestion, fetchNextQuestion, quizHistory]);
 
-  const handleFinishQuiz = useCallback(async () => {
+  const handleFinishQuiz = useCallback(async (currentHistory: QuizAttempt[]) => {
     if (!user || !firestore) return;
   
     const quizData: Omit<Quiz, 'id' | 'startTime' | 'endTime'> = {
         userId: user.uid,
         score: score,
         totalQuestions: TOTAL_QUESTIONS,
-        attempts: quizHistory,
+        attempts: currentHistory,
       };
   
     try {
-        const savedQuizId = await saveQuizAttempt(firestore, quizData, quizHistory);
+        const savedQuizId = await saveQuizAttempt(firestore, quizData);
         setQuizId(savedQuizId);
-        localStorage.setItem('quizResults', JSON.stringify({ attempts: quizHistory, quizId: savedQuizId, score }));
+        localStorage.setItem('quizResults', JSON.stringify({ attempts: currentHistory, quizId: savedQuizId, score }));
         router.push(`/quiz/results`);
       } catch (error) {
         console.error('Failed to save quiz attempt', error);
         toast({
           variant: 'destructive',
-          title: 'Error',
+          title: 'Error Saving Results',
           description: 'Could not save your quiz results. Please try again.',
         });
       }
-  }, [quizHistory, score, user, router, toast, firestore]);
+  }, [score, user, router, toast, firestore]);
 
   const handleSubmit = () => {
     if (!selectedAnswer || !currentQuestion) return;
 
     startTransition(() => {
       const isCorrect = selectedAnswer === currentQuestion.answer;
+      let newScore = score;
       if (isCorrect) {
-        setScore(prev => prev + 1);
+        newScore = score + 1;
+        setScore(newScore);
       }
 
       const newAttempt: QuizAttempt = {
@@ -161,18 +162,22 @@ function QuizComponent() {
         userAnswer: selectedAnswer,
         isCorrect,
       };
-      setQuizHistory(prev => [...prev, newAttempt]);
-      setQuizState('feedback');
+      const updatedHistory = [...quizHistory, newAttempt];
+      setQuizHistory(updatedHistory);
+      
+      if (questionNumber >= TOTAL_QUESTIONS) {
+        setQuizState('finished');
+        handleFinishQuiz(updatedHistory);
+      } else {
+        setQuizState('feedback');
+      }
     });
   };
 
   const handleNextQuestion = () => {
-    if (questionNumber >= TOTAL_QUESTIONS) {
-        setQuizState('finished');
-        handleFinishQuiz();
-    } else {
-      setQuestionNumber(prev => prev + 1);
-      fetchNextQuestion(quizHistory);
+    if (questionNumber < TOTAL_QUESTIONS) {
+        setQuestionNumber(prev => prev + 1);
+        fetchNextQuestion(quizHistory);
     }
   };
 
@@ -201,11 +206,11 @@ function QuizComponent() {
     }
   };
 
-  if (isUserLoading || (quizState === 'loading' && questionNumber === 1)) {
+  if (isUserLoading || quizState === 'loading') {
     return (
-        <div className="flex flex-col min-h-screen">
+        <div className="flex flex-col min-h-screen bg-muted/20">
           <SiteHeader />
-          <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-6 bg-background">
+          <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-6">
             <QuestionSkeleton />
           </main>
         </div>
@@ -217,15 +222,19 @@ function QuizComponent() {
     const isCorrectAnswer = option === currentQuestion?.answer;
     const isSelectedAnswer = option === selectedAnswer;
 
-    if (isCorrectAnswer) return 'border-accent ring-2 ring-accent';
-    if (isSelectedAnswer && !isCorrectAnswer) return 'border-destructive ring-2 ring-destructive';
+    if (isCorrectAnswer) return 'border-green-500 ring-2 ring-green-500 bg-green-500/10';
+    if (isSelectedAnswer && !isCorrectAnswer) return 'border-destructive ring-2 ring-destructive bg-destructive/10';
     return 'border-muted';
   };
 
+  const progress = (questionNumber / TOTAL_QUESTIONS) * 100;
+  const lastAttempt = quizHistory.length > 0 ? quizHistory[quizHistory.length - 1] : null;
+
+
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col min-h-screen bg-muted/20">
       <SiteHeader />
-      <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-6 bg-background">
+      <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-6">
         {quizState === 'error' && (
           <Card className="w-full max-w-2xl mx-auto">
             <CardHeader className="items-center text-center">
@@ -239,23 +248,21 @@ function QuizComponent() {
           </Card>
         )}
 
-        {(quizState === 'loading' && questionNumber > 1) && <QuestionSkeleton />}
-
         {(quizState === 'active' || quizState === 'feedback') && currentQuestion && (
           <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
             <div className="space-y-2">
               <div className="flex justify-between text-sm text-muted-foreground">
-                <span>Question {questionNumber}/{TOTAL_QUESTIONS}</span>
+                <span>Question {questionNumber} of {TOTAL_QUESTIONS}</span>
                 <span className="font-semibold">Score: {score}</span>
               </div>
-              <Progress value={(questionNumber / TOTAL_QUESTIONS) * 100} />
+              <Progress value={progress} />
             </div>
 
             <Card className="w-full max-w-2xl mx-auto animate-in fade-in-50 duration-500">
               <CardHeader>
-                <div className="flex justify-between items-center">
-                    <CardTitle className="font-headline text-2xl">{topic ? topic : currentQuestion.topic}</CardTitle>
-                    <Badge variant="outline">{currentQuestion.difficulty}</Badge>
+                <div className="flex justify-between items-start">
+                    <CardTitle className="font-headline text-2xl mb-2">{topic ? topic : currentQuestion.topic}</CardTitle>
+                    <Badge variant="outline" className="whitespace-nowrap">{currentQuestion.difficulty}</Badge>
                 </div>
                 <CardDescription className="text-lg pt-4">{currentQuestion.question}</CardDescription>
               </CardHeader>
@@ -272,14 +279,15 @@ function QuizComponent() {
                       htmlFor={`option-${index}`}
                       className={cn(
                         "flex items-center gap-4 rounded-lg border p-4 cursor-pointer transition-all hover:bg-muted/50",
-                        getOptionClass(option)
+                        getOptionClass(option),
+                        selectedAnswer === option && quizState === 'active' && "ring-2 ring-primary"
                       )}
                     >
                       <RadioGroupItem value={option} id={`option-${index}`} />
                       <span>{option}</span>
                       {quizState === 'feedback' && (
                         <>
-                          {option === currentQuestion.answer && <Check className="ml-auto h-5 w-5 text-accent" />}
+                          {option === currentQuestion.answer && <Check className="ml-auto h-5 w-5 text-green-500" />}
                           {option === selectedAnswer && option !== currentQuestion.answer && <X className="ml-auto h-5 w-5 text-destructive" />}
                         </>
                       )}
@@ -287,29 +295,43 @@ function QuizComponent() {
                   ))}
                 </RadioGroup>
               </CardContent>
-              <CardFooter className="flex justify-between">
+              <CardFooter className="flex-col sm:flex-row justify-between items-center gap-4">
                 {quizState === 'active' && (
-                  <Button size="lg" onClick={handleSubmit} disabled={!selectedAnswer || isPending}>
+                  <Button size="lg" onClick={handleSubmit} disabled={!selectedAnswer || isPending} className='w-full sm:w-auto'>
                     {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                     Submit Answer
                   </Button>
                 )}
-                {quizState === 'feedback' && (
-                    <div className='flex gap-2'>
-                        <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
-                            {isPending && quizState === 'finished' ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                            questionNumber === TOTAL_QUESTIONS ? 'Finish Quiz' : 'Next Question'
-                            )}
-                            {!(isPending && quizState === 'finished') && <ChevronRight className="ml-2 h-4 w-4" />}
-                        </Button>
-                        <Button size="lg" variant="outline" onClick={handleExplain} disabled={isGeneratingExplanation}>
-                            {isGeneratingExplanation ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                            Explain Answer
-                        </Button>
+                {quizState === 'feedback' && lastAttempt && (
+                    <div className='w-full flex flex-col sm:flex-row gap-2 justify-between items-center'>
+                         <div className="flex items-center gap-2 text-lg">
+                            {lastAttempt.isCorrect ? <Check className="h-6 w-6 text-green-500" /> : <X className="h-6 w-6 text-destructive" />}
+                            <span className={cn(lastAttempt.isCorrect ? "text-green-500" : "text-destructive", "font-semibold")}>
+                                {lastAttempt.isCorrect ? "Correct!" : "Incorrect"}
+                            </span>
+                        </div>
+                        <div className='flex gap-2'>
+                             <Button size="lg" variant="outline" onClick={handleExplain} disabled={isGeneratingExplanation}>
+                                {isGeneratingExplanation ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                                Explain
+                            </Button>
+                            <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
+                                {isPending && quizState === 'finished' ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                  'Next Question'
+                                )}
+                                <ChevronRight className="ml-2 h-4 w-4" />
+                            </Button>
+                        </div>
                     </div>
                 )}
+                 {quizState === 'finished' && isPending && (
+                  <Button size="lg" disabled className='w-full sm:w-auto'>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Saving Results...
+                  </Button>
+                 )}
               </CardFooter>
             </Card>
           </div>
@@ -319,8 +341,10 @@ function QuizComponent() {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Explanation</AlertDialogTitle>
-                    <AlertDialogDescription className="text-foreground whitespace-pre-wrap">
-                        {explanation}
+                    <AlertDialogDescription asChild>
+                        <div className="text-foreground whitespace-pre-wrap max-h-[60vh] overflow-y-auto pr-4">
+                           {explanation}
+                        </div>
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

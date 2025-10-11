@@ -30,14 +30,25 @@ export default function QuizDetailsPage() {
 
     if (isLoading) {
         return (
-            <div className="flex flex-col min-h-screen">
+            <div className="flex flex-col min-h-screen bg-muted/20">
                 <SiteHeader />
                 <main className="flex-1 container mx-auto px-4 py-8 md:py-12">
-                    <Skeleton className="h-48 w-full max-w-3xl mx-auto" />
-                    <div className="max-w-3xl mx-auto mt-8 space-y-4">
+                     <div className='max-w-3xl mx-auto'>
+                        <Card className="mb-8">
+                        <CardHeader>
+                            <Skeleton className="h-10 w-48 mx-auto" />
+                            <Skeleton className="h-6 w-64 mx-auto mt-4" />
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <Skeleton className="h-24 w-full" />
+                            <Skeleton className="h-24 w-full" />
+                        </CardContent>
+                        </Card>
+                        <div className="space-y-4">
+                        <Skeleton className="h-10 w-full" />
                         <Skeleton className="h-16 w-full" />
                         <Skeleton className="h-16 w-full" />
-                        <Skeleton className="h-16 w-full" />
+                        </div>
                     </div>
                 </main>
             </div>
@@ -46,10 +57,10 @@ export default function QuizDetailsPage() {
     
     if (!quiz) {
         return (
-            <div className="flex flex-col min-h-screen">
+            <div className="flex flex-col min-h-screen bg-muted/20">
                 <SiteHeader />
                 <main className="flex-1 container mx-auto px-4 py-8 md:py-12">
-                    <Card className="max-w-3xl mx-auto text-center">
+                    <Card className="max-w-3xl mx-auto text-center py-12">
                         <CardHeader>
                             <CardTitle>Quiz Not Found</CardTitle>
                             <CardDescription>The quiz you are looking for does not exist or you do not have permission to view it.</CardDescription>
@@ -64,7 +75,7 @@ export default function QuizDetailsPage() {
     const attempts = quiz.attempts || [];
 
     return (
-        <div className="flex flex-col min-h-screen">
+        <div className="flex flex-col min-h-screen bg-muted/20">
             <SiteHeader />
             <main className="flex-1 container mx-auto px-4 py-8 md:py-12">
                 <div className="max-w-3xl mx-auto">
@@ -90,33 +101,37 @@ export default function QuizDetailsPage() {
 
                     <div className="space-y-4">
                         <h2 className="text-2xl font-headline font-semibold">Review Your Answers</h2>
-                        <Accordion type="single" collapsible className="w-full">
-                            {attempts.map((attempt, index) => (
-                                <AccordionItem value={`item-${index}`} key={index}>
-                                    <AccordionTrigger className="hover:no-underline">
-                                        <div className="flex items-center gap-4 text-left w-full">
-                                            {attempt.isCorrect ? (
-                                                <CheckCircle2 className="h-6 w-6 text-green-500 flex-shrink-0" />
-                                            ) : (
-                                                <XCircle className="h-6 w-6 text-destructive flex-shrink-0" />
-                                            )}
-                                            <span className="flex-1">{attempt.questionData.question}</span>
-                                            <Badge variant="outline" className="ml-4 whitespace-nowrap">{attempt.questionData.difficulty}</Badge>
-                                        </div>
-                                    </AccordionTrigger>
-                                    <AccordionContent className="space-y-3 pl-14">
-                                        <p className={cn("p-3 rounded-md", attempt.isCorrect ? "bg-green-500/10" : "bg-destructive/10")}>
-                                            Your answer: <span className="font-medium">{attempt.userAnswer}</span>
-                                        </p>
-                                        {!attempt.isCorrect && (
-                                            <p className="p-3 rounded-md bg-accent/20">
-                                                Correct answer: <span className="font-medium">{attempt.questionData.answer}</span>
-                                            </p>
-                                        )}
-                                    </AccordionContent>
-                                </AccordionItem>
-                            ))}
-                        </Accordion>
+                        <Card>
+                            <Accordion type="single" collapsible className="w-full">
+                                {attempts.map((attempt, index) => (
+                                    <AccordionItem value={`item-${index}`} key={index} className={cn(index === attempts.length - 1 && "border-b-0")}>
+                                        <AccordionTrigger className="hover:no-underline px-6">
+                                            <div className="flex items-center gap-4 text-left w-full">
+                                                {attempt.isCorrect ? (
+                                                    <CheckCircle2 className="h-6 w-6 text-green-500 flex-shrink-0" />
+                                                ) : (
+                                                    <XCircle className="h-6 w-6 text-destructive flex-shrink-0" />
+                                                )}
+                                                <span className="flex-1 font-medium">{attempt.questionData.question}</span>
+                                                <Badge variant="outline" className="ml-4 whitespace-nowrap">{attempt.questionData.difficulty}</Badge>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent className="space-y-3 px-6 pb-4">
+                                            <div className="pl-10">
+                                                <p className={cn("p-3 rounded-md text-sm", attempt.isCorrect ? "bg-green-500/10" : "bg-destructive/10")}>
+                                                    Your answer: <span className="font-medium">{attempt.userAnswer}</span>
+                                                </p>
+                                                {!attempt.isCorrect && (
+                                                    <p className="p-3 mt-2 rounded-md bg-green-500/10 text-sm">
+                                                        Correct answer: <span className="font-medium">{attempt.questionData.answer}</span>
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                ))}
+                            </Accordion>
+                        </Card>
                     </div>
                 </div>
             </main>

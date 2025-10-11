@@ -28,21 +28,35 @@ export default function ResultsPage() {
       setResults(parsedResults.attempts);
       setScore(parsedResults.score);
       setQuizId(parsedResults.quizId);
+      // It's good practice to clean up local storage after use
+      // localStorage.removeItem('quizResults');
     } else {
-      router.replace('/quiz');
+      // If there are no results, redirect to the home page to avoid showing an empty state
+      router.replace('/');
     }
   }, [router]);
 
   if (!isClient || !results) {
     return (
-      <div className="flex flex-col min-h-screen">
+      <div className="flex flex-col min-h-screen bg-muted/20">
         <SiteHeader />
         <main className="flex-1 container mx-auto px-4 py-8 md:py-12">
-          <Skeleton className="h-48 w-full max-w-3xl mx-auto" />
-          <div className="max-w-3xl mx-auto mt-8 space-y-4">
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
+          <div className='max-w-3xl mx-auto'>
+            <Card className="mb-8">
+              <CardHeader>
+                <Skeleton className="h-10 w-48 mx-auto" />
+                <Skeleton className="h-6 w-64 mx-auto mt-4" />
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-24 w-full" />
+              </CardContent>
+            </Card>
+            <div className="space-y-4">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
           </div>
         </main>
       </div>
@@ -50,23 +64,24 @@ export default function ResultsPage() {
   }
 
   const accuracy = results.length > 0 ? (score / results.length) * 100 : 0;
-  let feedback = { title: "Great Effort!", message: "Every attempt is a step forward. Keep learning!" };
+  let feedback = { title: "Great Effort!", message: "Every attempt is a step forward. Keep learning!", color: "text-orange-500" };
 
   if (accuracy >= 80) {
-    feedback = { title: "Excellent Work!", message: "You have a strong grasp of these topics. Well done!" };
+    feedback = { title: "Excellent Work!", message: "You have a strong grasp of these topics. Well done!", color: "text-green-500" };
   } else if (accuracy >= 50) {
-    feedback = { title: "Good Job!", message: "You're building a solid foundation. Keep practicing!" };
+    feedback = { title: "Good Job!", message: "You're building a solid foundation. Keep practicing!", color: "text-blue-500" };
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col min-h-screen bg-muted/20">
       <SiteHeader />
       <main className="flex-1 container mx-auto px-4 py-8 md:py-12">
         <div className="max-w-3xl mx-auto">
           <Card className="mb-8 text-center animate-in fade-in-50 duration-500">
             <CardHeader>
-              <Award className="mx-auto h-16 w-16 text-primary" />
+              <Award className={cn("mx-auto h-16 w-16", feedback.color)} />
               <CardTitle className="font-headline text-4xl">{feedback.title}</CardTitle>
+
               <CardDescription className="text-lg">{feedback.message}</CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4 text-center">
@@ -82,7 +97,7 @@ export default function ResultsPage() {
           </Card>
 
           <div className="space-y-4">
-             <div className="flex justify-between items-center gap-4">
+             <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
                 <h2 className="text-2xl font-headline font-semibold">Review Your Answers</h2>
                 <div className="flex gap-2">
                     <Button asChild>
@@ -95,39 +110,43 @@ export default function ResultsPage() {
                       <Button asChild variant="outline">
                         <Link href={`/history/${quizId}`}>
                             <History className="mr-2 h-4 w-4" />
-                            View Details
+                            View Full Report
                         </Link>
                       </Button>
                     )}
                 </div>
             </div>
-            <Accordion type="single" collapsible className="w-full">
-              {results.map((attempt, index) => (
-                <AccordionItem value={`item-${index}`} key={index}>
-                  <AccordionTrigger className="hover:no-underline">
-                    <div className="flex items-center gap-4 text-left w-full">
-                      {attempt.isCorrect ? (
-                        <CheckCircle2 className="h-6 w-6 text-green-500 flex-shrink-0" />
-                      ) : (
-                        <XCircle className="h-6 w-6 text-destructive flex-shrink-0" />
-                      )}
-                      <span className="flex-1">{attempt.questionData.question}</span>
-                      <Badge variant="outline" className="ml-4 whitespace-nowrap">{attempt.questionData.difficulty}</Badge>
-                    </div>
-                  </AccordionTrigger>
-                  <AccordionContent className="space-y-3 pl-14">
-                    <p className={cn("p-3 rounded-md", attempt.isCorrect ? "bg-green-500/10" : "bg-destructive/10")}>
-                      Your answer: <span className="font-medium">{attempt.userAnswer}</span>
-                    </p>
-                    {!attempt.isCorrect && (
-                       <p className="p-3 rounded-md bg-accent/20">
-                         Correct answer: <span className="font-medium">{attempt.questionData.answer}</span>
-                       </p>
-                    )}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
+            <Card>
+              <Accordion type="single" collapsible className="w-full">
+                {results.map((attempt, index) => (
+                  <AccordionItem value={`item-${index}`} key={index} className={cn(index === results.length - 1 && "border-b-0")}>
+                    <AccordionTrigger className="hover:no-underline px-6">
+                      <div className="flex items-center gap-4 text-left w-full">
+                        {attempt.isCorrect ? (
+                          <CheckCircle2 className="h-6 w-6 text-green-500 flex-shrink-0" />
+                        ) : (
+                          <XCircle className="h-6 w-6 text-destructive flex-shrink-0" />
+                        )}
+                        <span className="flex-1 font-medium">{attempt.questionData.question}</span>
+                        <Badge variant="outline" className="ml-4 whitespace-nowrap">{attempt.questionData.difficulty}</Badge>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="space-y-3 px-6 pb-4">
+                      <div className='pl-10'>
+                        <p className={cn("p-3 rounded-md text-sm", attempt.isCorrect ? "bg-green-500/10" : "bg-destructive/10")}>
+                          Your answer: <span className="font-medium">{attempt.userAnswer}</span>
+                        </p>
+                        {!attempt.isCorrect && (
+                         <p className="p-3 mt-2 rounded-md bg-green-500/10 text-sm">
+                           Correct answer: <span className="font-medium">{attempt.questionData.answer}</span>
+                         </p>
+                        )}
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            </Card>
           </div>
         </div>
       </main>
