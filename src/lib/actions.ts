@@ -3,7 +3,16 @@
 import { generateQuizQuestion, GenerateQuizQuestionInput } from '@/ai/flows/generate-quiz-questions';
 import { QuizQuestion, Quiz, QuizAttempt } from '@/lib/types';
 import { getFirestore, addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { initializeFirebase } from '@/firebase';
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import { firebaseConfig } from '@/firebase/config';
+
+// Helper function to initialize Firebase on the server
+function getAdminFirestore() {
+    if (!getApps().length) {
+        initializeApp(firebaseConfig);
+    }
+    return getFirestore();
+}
 
 export async function getNewQuestionAction(input: GenerateQuizQuestionInput): Promise<QuizQuestion> {
   try {
@@ -26,7 +35,7 @@ export async function getNewQuestionAction(input: GenerateQuizQuestionInput): Pr
 }
 
 export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: Omit<Quiz, 'id' | 'startTime' | 'endTime' | 'attempts'>, attempts: QuizAttempt[] }): Promise<string> {
-    const { firestore } = initializeFirebase();
+    const firestore = getAdminFirestore();
     
     try {
         const quizCollectionRef = collection(firestore, 'users', quizData.userId, 'quizzes');
