@@ -120,12 +120,12 @@ function QuizComponent() {
     }
   }, [user, currentQuestion, fetchNextQuestion, quizHistory]);
 
-  const handleFinishQuiz = useCallback(async (currentHistory: QuizAttempt[]) => {
+  const handleFinishQuiz = useCallback(async (currentHistory: QuizAttempt[], finalScore: number) => {
     if (!user || !firestore) return;
   
     const quizData: Omit<Quiz, 'id' | 'startTime' | 'endTime'> = {
         userId: user.uid,
-        score: score,
+        score: finalScore,
         totalQuestions: TOTAL_QUESTIONS,
         attempts: currentHistory,
       };
@@ -133,7 +133,7 @@ function QuizComponent() {
     try {
         const savedQuizId = await saveQuizAttempt(firestore, user.uid, quizData);
         setQuizId(savedQuizId);
-        localStorage.setItem('quizResults', JSON.stringify({ attempts: currentHistory, quizId: savedQuizId, score }));
+        localStorage.setItem('quizResults', JSON.stringify({ attempts: currentHistory, quizId: savedQuizId, score: finalScore }));
         router.push(`/quiz/results`);
       } catch (error) {
         console.error('Failed to save quiz attempt', error);
@@ -143,7 +143,7 @@ function QuizComponent() {
           description: 'Could not save your quiz results. Please try again.',
         });
       }
-  }, [score, user, router, toast, firestore]);
+  }, [user, router, toast, firestore]);
 
   const handleSubmit = () => {
     if (!selectedAnswer || !currentQuestion) return;
@@ -166,7 +166,7 @@ function QuizComponent() {
       
       if (questionNumber >= TOTAL_QUESTIONS) {
         setQuizState('finished');
-        handleFinishQuiz(updatedHistory);
+        handleFinishQuiz(updatedHistory, newScore);
       } else {
         setQuizState('feedback');
       }
@@ -359,3 +359,5 @@ export default function QuizPage() {
     </Suspense>
   )
 }
+
+    
