@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the Adaptive Quiz application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "username": {
+          "type": "string",
+          "description": "The username of the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email address of the user.",
+          "format": "email"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "email"
+      ]
+    },
+    "Quiz": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Quiz",
+      "type": "object",
+      "description": "Represents a quiz taken by a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Quiz entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Quiz)"
+        },
+        "startTime": {
+          "type": "string",
+          "description": "The date and time when the quiz was started.",
+          "format": "date-time"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "The date and time when the quiz was completed.",
+          "format": "date-time"
+        },
+        "score": {
+          "type": "number",
+          "description": "The final score achieved in the quiz."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "startTime",
+        "endTime",
+        "score"
+      ]
+    },
+    "Question": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Question",
+      "type": "object",
+      "description": "Represents a question asked during a quiz.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Question entity."
+        },
+        "questionText": {
+          "type": "string",
+          "description": "The text of the question."
+        },
+        "difficulty": {
+          "type": "string",
+          "description": "The difficulty level of the question."
+        }
+      },
+      "required": [
+        "id",
+        "questionText",
+        "difficulty"
+      ]
+    },
+    "QuizQuestion": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "QuizQuestion",
+      "type": "object",
+      "description": "Represents a question asked during a specific quiz, linking quizzes and questions.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the QuizQuestion entity."
+        },
+        "quizId": {
+          "type": "string",
+          "description": "Reference to Quiz. (Relationship: Quiz 1:N QuizQuestion)"
+        },
+        "questionId": {
+          "type": "string",
+          "description": "Reference to Question. (Relationship: Question 1:N QuizQuestion)"
+        },
+        "userAnswer": {
+          "type": "string",
+          "description": "The answer provided by the user for this question in the quiz."
+        },
+        "isCorrect": {
+          "type": "boolean",
+          "description": "Indicates whether the user's answer was correct."
+        }
+      },
+      "required": [
+        "id",
+        "quizId",
+        "questionId",
+        "userAnswer",
+        "isCorrect"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profile information. The userId is the Firebase Authentication UID.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase Authentication UID of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/quizzes/{quizId}",
+        "definition": {
+          "entityName": "Quiz",
+          "schema": {
+            "$ref": "#/backend/entities/Quiz"
+          },
+          "description": "Stores quiz attempt information for a specific user.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase Authentication UID of the user."
+            },
+            {
+              "name": "quizId",
+              "description": "The unique identifier for the quiz attempt."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}",
+        "definition": {
+          "entityName": "QuizQuestion",
+          "schema": {
+            "$ref": "#/backend/entities/QuizQuestion"
+          },
+          "description": "Stores the questions and answers for a specific quiz taken by a user.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase Authentication UID of the user."
+            },
+            {
+              "name": "quizId",
+              "description": "The unique identifier for the quiz attempt."
+            },
+            {
+              "name": "quizQuestionId",
+              "description": "The unique identifier for the quiz question."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to store user quiz attempt history and support analytics. It leverages path-based ownership for user-specific data and denormalization where necessary to ensure authorization independence. This design prioritizes simplicity, security, and scalability. User data is stored under `/users/{userId}`. Each user has a collection of quizzes under `/users/{userId}/quizzes/{quizId}`. The quiz documents contain basic quiz metadata such as `startTime`, `endTime`, and `score`. Each quiz has a subcollection of questions at `/users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}`. This structure allows for efficient querying of a user's quiz history and the questions asked in each quiz. The path-based ownership (`/users/{userId}/...`) ensures that only the authenticated user can access their own data. No denormalization is required as authorization is based on path. Since the Quizzes are located under the user id, rules can be efficiently created to only allow a user to access their own quizzes and quiz questions."
+  }
+}
