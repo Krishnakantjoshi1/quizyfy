@@ -77,23 +77,18 @@ function QuizComponent() {
     }
 
     try {
-      let newQuestion: QuizQuestion | null = null;
-      let retries = 0;
-      while(retries < 3 && !newQuestion) {
-        const potentialQuestion = await getNewQuestionAction({ 
-            userPerformance: performanceSummary,
-            topic: topic || undefined,
-        });
-        if (!askedQuestions.includes(potentialQuestion.question)) {
-          newQuestion = potentialQuestion;
-        }
-        retries++;
+      const newQuestion = await getNewQuestionAction({
+        userPerformance: performanceSummary,
+        topic: topic || undefined,
+        askedQuestions: askedQuestions,
+      });
+
+      if (!newQuestion) {
+        throw new Error("Failed to generate a question.");
       }
 
-      if (!newQuestion) throw new Error("Failed to generate a unique question.");
-
       setCurrentQuestion(newQuestion);
-      setAskedQuestions(prev => [...prev, newQuestion!.question]);
+      setAskedQuestions(prev => [...prev, newQuestion.question]);
       setQuizState('active');
     } catch (error) {
       console.error(error);

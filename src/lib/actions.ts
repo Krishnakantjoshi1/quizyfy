@@ -2,15 +2,21 @@
 
 import { generateQuizQuestion, GenerateQuizQuestionInput } from '@/ai/flows/generate-quiz-questions';
 import { QuizQuestion, Quiz, QuizAttempt } from '@/lib/types';
-import { getFirestore, doc, addDoc, collection, writeBatch } from 'firebase/firestore';
+import { getFirestore, doc, addDoc, collection, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase';
 
 export async function getNewQuestionAction(input: GenerateQuizQuestionInput): Promise<QuizQuestion> {
   try {
     const question = await generateQuizQuestion(input);
+    // Ensure the correct answer is always one of the options.
     if (!question.options.includes(question.answer)) {
-      const randomIndex = Math.floor(Math.random() * question.options.length);
-      question.options[randomIndex] = question.answer;
+        // If not, replace a random option with the correct answer.
+        const randomIndex = Math.floor(Math.random() * (question.options.length + 1));
+        question.options.splice(randomIndex, 0, question.answer);
+        // And remove one to keep the count consistent if needed, e.g. if you want always 4 options
+        if(question.options.length > 4) {
+            question.options.pop();
+        }
     }
     return question;
   } catch (error) {
@@ -23,26 +29,32 @@ export async function saveQuizAttemptAction({ quizData, attempts }: { quizData: 
     const { firestore } = initializeFirebase();
     
     try {
-        const quizzesCollectionRef = collection(firestore, 'users', quizData.userId, 'quizzes');
-        const quizDocRef = await addDoc(quizzesCollectionRef, {
-            ...quizData,
-            id: '', // Firestore will generate an ID
-        });
+        // We need to set an ID for the quiz doc locally first, because question docs need to reference it.
+        const quizCollectionRef = collection(firestore, 'users', quizData.userId, 'quizzes');
+        const newQuizDocRef = doc(quizCollectionRef); // Create a reference with a new ID
         
         const batch = writeBatch(firestore);
 
+        // 1. Set the quiz document data.
+        batch.set(newQuizDocRef, {
+            ...quizData,
+            id: newQuizDocRef.id, // Store the generated ID in the document itself.
+            endTime: serverTimestamp() // Use server timestamp for accuracy
+        });
+        
+        // 2. Set the quiz question documents in the subcollection.
         attempts.forEach(attempt => {
-            const questionDocRef = doc(collection(quizDocRef, 'quizQuestions'));
+            const questionDocRef = doc(collection(newQuizDocRef, 'quizQuestions')); // Doc in subcollection
             batch.set(questionDocRef, {
                 ...attempt,
-                quizId: quizDocRef.id,
-                questionId: questionDocRef.id // Not ideal, but we don't have a separate questions collection
+                quizId: newQuizDocRef.id,
+                // questionId is not a field in the model, removing it.
             });
         });
 
         await batch.commit();
 
-        return quizDocRef.id;
+        return newQuizDocRef.id;
 
     } catch (error) {
         console.error('Error saving quiz attempt:', error);

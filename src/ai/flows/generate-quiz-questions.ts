@@ -18,6 +18,7 @@ const GenerateQuizQuestionInputSchema = z.object({
       'A description of the users performance on prior questions, including topics and difficulty.'
     ),
   topic: z.string().optional().describe('The topic for the quiz question.'),
+  askedQuestions: z.array(z.string()).optional().describe('A list of questions that have already been asked in this quiz session.'),
 });
 export type GenerateQuizQuestionInput = z.infer<
   typeof GenerateQuizQuestionInputSchema
@@ -46,11 +47,19 @@ const prompt = ai.definePrompt({
   input: {schema: GenerateQuizQuestionInputSchema},
   output: {schema: GenerateQuizQuestionOutputSchema},
   prompt: `You are an expert quiz question generator. Generate a quiz question, with answer options, a correct answer, topic and difficulty based on the user's performance.
+
 {{#if topic}}
 The quiz topic is: {{{topic}}}
 {{/if}}
 
 User Performance: {{{userPerformance}}}
+
+{{#if askedQuestions.length}}
+Do not generate any of the following questions that have already been asked:
+{{#each askedQuestions}}
+- {{{this}}}
+{{/each}}
+{{/if}}
 
 Output the quiz question, answer, options, topic, and difficulty. Ensure that the answer is always present in the options array.
 `,
