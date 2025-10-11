@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BrainCircuit } from 'lucide-react';
+import { BrainCircuit, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function SiteHeader() {
@@ -12,6 +12,14 @@ export function SiteHeader() {
             Adaptive Quiz
           </span>
         </Link>
+        <nav>
+          <Button asChild variant="ghost">
+            <Link href="/history">
+              <History className="mr-2 h-4 w-4" />
+              History
+            </Link>
+          </Button>
+        </nav>
       </div>
     </header>
   );

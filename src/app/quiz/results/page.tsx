@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { QuizAttempt } from '@/lib/types';
-import { CheckCircle2, XCircle, Award, Target, Repeat } from 'lucide-react';
+import type { QuizAttempt, QuizResults } from '@/lib/types';
+import { CheckCircle2, XCircle, Award, Target, Repeat, History } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
@@ -17,18 +17,18 @@ export default function ResultsPage() {
   const router = useRouter();
   const [results, setResults] = useState<QuizAttempt[] | null>(null);
   const [score, setScore] = useState(0);
+  const [quizId, setQuizId] = useState<string | null>(null);
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
     setIsClient(true);
     const resultsData = localStorage.getItem('quizResults');
     if (resultsData) {
-      const parsedResults: QuizAttempt[] = JSON.parse(resultsData);
-      setResults(parsedResults);
-      const correctAnswers = parsedResults.filter(r => r.isCorrect).length;
-      setScore(correctAnswers);
+      const parsedResults: QuizResults = JSON.parse(resultsData);
+      setResults(parsedResults.attempts);
+      setScore(parsedResults.score);
+      setQuizId(parsedResults.quizId);
     } else {
-      // No results, redirect to start
       router.replace('/quiz');
     }
   }, [router]);
@@ -82,14 +82,24 @@ export default function ResultsPage() {
           </Card>
 
           <div className="space-y-4">
-             <div className="flex justify-between items-center">
+             <div className="flex justify-between items-center gap-4">
                 <h2 className="text-2xl font-headline font-semibold">Review Your Answers</h2>
-                <Button asChild>
-                    <Link href="/quiz">
-                        <Repeat className="mr-2 h-4 w-4" />
-                        Play Again
-                    </Link>
-                </Button>
+                <div className="flex gap-2">
+                    <Button asChild>
+                        <Link href="/quiz">
+                            <Repeat className="mr-2 h-4 w-4" />
+                            Play Again
+                        </Link>
+                    </Button>
+                    {quizId && (
+                      <Button asChild variant="outline">
+                        <Link href={`/history/${quizId}`}>
+                            <History className="mr-2 h-4 w-4" />
+                            View Details
+                        </Link>
+                      </Button>
+                    )}
+                </div>
             </div>
             <Accordion type="single" collapsible className="w-full">
               {results.map((attempt, index) => (

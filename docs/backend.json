@@ -21,9 +21,7 @@
         }
       },
       "required": [
-        "id",
-        "username",
-        "email"
+        "id"
       ]
     },
     "Quiz": {
@@ -53,6 +51,10 @@
         "score": {
           "type": "number",
           "description": "The final score achieved in the quiz."
+        },
+        "totalQuestions": {
+          "type": "number",
+          "description": "The total number of questions in the quiz."
         }
       },
       "required": [
@@ -60,32 +62,8 @@
         "userId",
         "startTime",
         "endTime",
-        "score"
-      ]
-    },
-    "Question": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Question",
-      "type": "object",
-      "description": "Represents a question asked during a quiz.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Question entity."
-        },
-        "questionText": {
-          "type": "string",
-          "description": "The text of the question."
-        },
-        "difficulty": {
-          "type": "string",
-          "description": "The difficulty level of the question."
-        }
-      },
-      "required": [
-        "id",
-        "questionText",
-        "difficulty"
+        "score",
+        "totalQuestions"
       ]
     },
     "QuizQuestion": {
@@ -102,9 +80,15 @@
           "type": "string",
           "description": "Reference to Quiz. (Relationship: Quiz 1:N QuizQuestion)"
         },
-        "questionId": {
-          "type": "string",
-          "description": "Reference to Question. (Relationship: Question 1:N QuizQuestion)"
+        "questionData": {
+            "type": "object",
+            "properties": {
+                "question": {"type": "string"},
+                "answer": {"type": "string"},
+                "options": {"type": "array", "items": {"type": "string"}},
+                "topic": {"type": "string"},
+                "difficulty": {"type": "string"}
+            }
         },
         "userAnswer": {
           "type": "string",
@@ -118,7 +102,7 @@
       "required": [
         "id",
         "quizId",
-        "questionId",
+        "questionData",
         "userAnswer",
         "isCorrect"
       ]
@@ -126,7 +110,6 @@
   },
   "auth": {
     "providers": [
-      "password",
       "anonymous"
     ]
   },

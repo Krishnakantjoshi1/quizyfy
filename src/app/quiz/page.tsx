@@ -12,9 +12,12 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { getNewQuestionAction } from '@/lib/actions';
-import type { QuizQuestion, QuizAttempt } from '@/lib/types';
+import { getNewQuestionAction, saveQuizAttemptAction } from '@/lib/actions';
+import type { QuizQuestion, QuizAttempt, Quiz } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { useAuth, useUser } from '@/firebase';
+import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
+import { Timestamp } from 'firebase/firestore';
 
 const TOTAL_QUESTIONS = 10;
 
@@ -22,6 +25,9 @@ export default function QuizPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
+  const auth = useAuth();
+  const { user, isUserLoading } = useUser();
+
 
   const [quizState, setQuizState] = useState<'loading' | 'active' | 'feedback' | 'finished' | 'error'>('loading');
   const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
@@ -30,6 +36,13 @@ export default function QuizPage() {
   const [score, setScore] = useState(0);
   const [quizHistory, setQuizHistory] = useState<QuizAttempt[]>([]);
   const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
+  const [quizId, setQuizId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      initiateAnonymousSignIn(auth);
+    }
+  }, [user, isUserLoading, auth]);
 
   const fetchNextQuestion = useCallback(async (history: QuizAttempt[]) => {
     setQuizState('loading');
@@ -69,8 +82,37 @@ export default function QuizPage() {
   }, [toast, askedQuestions]);
 
   useEffect(() => {
-    fetchNextQuestion(quizHistory);
-  }, []);
+    if(user) {
+        fetchNextQuestion(quizHistory);
+    }
+  }, [user]);
+
+  const handleFinishQuiz = useCallback(async () => {
+    if (!user) return;
+  
+    const quizData: Quiz = {
+      userId: user.uid,
+      startTime: Timestamp.now(),
+      endTime: Timestamp.now(),
+      score: score,
+      totalQuestions: TOTAL_QUESTIONS,
+      id: ''
+    };
+  
+    try {
+      const savedQuizId = await saveQuizAttemptAction({ quizData, attempts: quizHistory });
+      setQuizId(savedQuizId);
+      localStorage.setItem('quizResults', JSON.stringify({ attempts: quizHistory, quizId: savedQuizId, score }));
+      router.push(`/quiz/results`);
+    } catch (error) {
+      console.error('Failed to save quiz attempt', error);
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Could not save your quiz results. Please try again.',
+      });
+    }
+  }, [quizHistory, score, user, router, toast]);
 
   const handleSubmit = () => {
     if (!selectedAnswer || !currentQuestion) return;
@@ -93,13 +135,24 @@ export default function QuizPage() {
 
   const handleNextQuestion = () => {
     if (questionNumber >= TOTAL_QUESTIONS) {
-      localStorage.setItem('quizResults', JSON.stringify(quizHistory));
-      router.push('/quiz/results');
+        setQuizState('finished');
+        handleFinishQuiz();
     } else {
       setQuestionNumber(prev => prev + 1);
       fetchNextQuestion(quizHistory);
     }
   };
+
+  if (isUserLoading || (quizState === 'loading' && questionNumber === 1)) {
+    return (
+        <div className="flex flex-col min-h-screen">
+          <SiteHeader />
+          <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-6 bg-background">
+            <QuestionSkeleton />
+          </main>
+        </div>
+    );
+  }
 
   const QuestionSkeleton = () => (
     <Card className="w-full max-w-2xl mx-auto animate-pulse">
@@ -147,7 +200,7 @@ export default function QuizPage() {
           </Card>
         )}
 
-        {(quizState === 'loading' && questionNumber > 0) && <QuestionSkeleton />}
+        {(quizState === 'loading' && questionNumber > 1) && <QuestionSkeleton />}
 
         {(quizState === 'active' || quizState === 'feedback') && currentQuestion && (
           <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
@@ -203,9 +256,13 @@ export default function QuizPage() {
                   </Button>
                 )}
                 {quizState === 'feedback' && (
-                  <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500">
-                    {questionNumber === TOTAL_QUESTIONS ? 'Finish Quiz' : 'Next Question'}
-                    <ChevronRight className="ml-2 h-4 w-4" />
+                  <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
+                     {isPending && quizState === 'finished' ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                     ) : (
+                       questionNumber === TOTAL_QUESTIONS ? 'Finish Quiz' : 'Next Question'
+                     )}
+                    {!(isPending && quizState === 'finished') && <ChevronRight className="ml-2 h-4 w-4" />}
                   </Button>
                 )}
               </CardFooter>
