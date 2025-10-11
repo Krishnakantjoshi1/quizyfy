@@ -11,7 +11,6 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { generateQuizQuestion } from '@/ai/flows/generate-quiz-questions';
 import { generateExplanation } from '@/ai/flows/generate-explanation';
@@ -20,6 +19,7 @@ import type { QuizQuestion, QuizAttempt, Quiz } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
+import { Separator } from '@/components/ui/separator';
 
 const TOTAL_QUESTIONS = process.env.NEXT_PUBLIC_TOTAL_QUESTIONS ? parseInt(process.env.NEXT_PUBLIC_TOTAL_QUESTIONS, 10) : 2;
 
@@ -62,7 +62,6 @@ function QuizComponent() {
   const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
   const [quizId, setQuizId] = useState<string | null>(null);
   const [explanation, setExplanation] = useState<string | null>(null);
-  const [isExplanationDialogOpen, setIsExplanationDialogOpen] = useState(false);
 
 
   useEffect(() => {
@@ -181,30 +180,29 @@ function QuizComponent() {
     }
   };
 
-  const handleExplain = async () => {
-    if (!currentQuestion || !selectedAnswer) return;
-    setIsGeneratingExplanation(true);
-    setExplanation(null);
-    try {
-        const result = await generateExplanation({
+  useEffect(() => {
+    if (quizState === 'feedback' && currentQuestion && selectedAnswer && !explanation) {
+      const generate = async () => {
+        setIsGeneratingExplanation(true);
+        try {
+          const result = await generateExplanation({
             question: currentQuestion.question,
             answer: currentQuestion.answer,
             userAnswer: selectedAnswer,
             options: currentQuestion.options,
-        });
-        setExplanation(result.explanation);
-        setIsExplanationDialogOpen(true);
-    } catch (error) {
-        console.error("Error generating explanation:", error);
-        toast({
-            variant: "destructive",
-            title: "Error",
-            description: "Could not generate an explanation at this time.",
-        });
-    } finally {
-        setIsGeneratingExplanation(false);
+          });
+          setExplanation(result.explanation);
+        } catch (error) {
+          console.error("Error generating explanation:", error);
+          setExplanation("Sorry, we couldn't generate an explanation at this time.");
+        } finally {
+          setIsGeneratingExplanation(false);
+        }
+      };
+      generate();
     }
-  };
+  }, [quizState, currentQuestion, selectedAnswer, explanation]);
+
 
   if (isUserLoading || quizState === 'loading') {
     return (
@@ -295,36 +293,49 @@ function QuizComponent() {
                   ))}
                 </RadioGroup>
               </CardContent>
-              <CardFooter className="flex-col sm:flex-row justify-between items-center gap-4">
+              {quizState === 'feedback' && (
+                <CardContent>
+                    <Separator className='my-4' />
+                    <div className='flex items-center gap-2 text-lg'>
+                        {lastAttempt?.isCorrect ? (
+                            <Check className="h-6 w-6 text-green-500" /> 
+                        ) : (
+                            <X className="h-6 w-6 text-destructive" />
+                        )}
+                         <span className={cn(lastAttempt?.isCorrect ? "text-green-500" : "text-destructive", "font-semibold")}>
+                            {lastAttempt?.isCorrect ? "Correct!" : "Incorrect"}
+                        </span>
+                    </div>
+                    {isGeneratingExplanation && (
+                        <div className='flex items-center gap-2 mt-4 text-muted-foreground'>
+                            <Loader2 className="h-5 w-5 animate-spin" />
+                            <p>Generating explanation...</p>
+                        </div>
+                    )}
+                    {explanation && (
+                        <div className='pt-4 text-foreground/80 space-y-2'>
+                           <h3 className='font-bold flex items-center gap-2'><Sparkles className='h-5 w-5 text-accent' /> Explanation</h3>
+                           <p className='whitespace-pre-wrap'>{explanation}</p>
+                        </div>
+                    )}
+                </CardContent>
+              )}
+              <CardFooter className="flex-col sm:flex-row justify-end items-center gap-4">
                 {quizState === 'active' && (
                   <Button size="lg" onClick={handleSubmit} disabled={!selectedAnswer || isPending} className='w-full sm:w-auto'>
                     {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                     Submit Answer
                   </Button>
                 )}
-                {quizState === 'feedback' && lastAttempt && (
-                    <div className='w-full flex flex-col sm:flex-row gap-2 justify-between items-center'>
-                         <div className="flex items-center gap-2 text-lg">
-                            {lastAttempt.isCorrect ? <Check className="h-6 w-6 text-green-500" /> : <X className="h-6 w-6 text-destructive" />}
-                            <span className={cn(lastAttempt.isCorrect ? "text-green-500" : "text-destructive", "font-semibold")}>
-                                {lastAttempt.isCorrect ? "Correct!" : "Incorrect"}
-                            </span>
-                        </div>
-                        <div className='flex gap-2'>
-                             <Button size="lg" variant="outline" onClick={handleExplain} disabled={isGeneratingExplanation}>
-                                {isGeneratingExplanation ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                                Explain
-                            </Button>
-                            <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
-                                {isPending && quizState === 'finished' ? (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                  'Next Question'
-                                )}
-                                <ChevronRight className="ml-2 h-4 w-4" />
-                            </Button>
-                        </div>
-                    </div>
+                {quizState === 'feedback' && (
+                    <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
+                        {isPending && quizState === 'finished' ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          'Next Question'
+                        )}
+                        <ChevronRight className="ml-2 h-4 w-4" />
+                    </Button>
                 )}
                  {quizState === 'finished' && isPending && (
                   <Button size="lg" disabled className='w-full sm:w-auto'>
@@ -337,21 +348,6 @@ function QuizComponent() {
           </div>
         )}
       </main>
-      <AlertDialog open={isExplanationDialogOpen} onOpenChange={setIsExplanationDialogOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Explanation</AlertDialogTitle>
-                    <AlertDialogDescription asChild>
-                        <div className="text-foreground whitespace-pre-wrap max-h-[60vh] overflow-y-auto pr-4">
-                           {explanation}
-                        </div>
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogAction onClick={() => setIsExplanationDialogOpen(false)}>Close</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
     </div>
   );
 }
