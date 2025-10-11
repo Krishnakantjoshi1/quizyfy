@@ -12,10 +12,11 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { getNewQuestionAction, saveQuizAttemptAction } from '@/lib/actions';
+import { generateQuizQuestion } from '@/ai/flows/generate-quiz-questions';
+import { saveQuizAttempt } from '@/lib/mutations';
 import type { QuizQuestion, QuizAttempt, Quiz } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { useAuth, useUser } from '@/firebase';
+import { useAuth, useUser, useFirestore } from '@/firebase';
 import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
 import { Timestamp } from 'firebase/firestore';
 
@@ -48,6 +49,7 @@ function QuizComponent() {
   const [isPending, startTransition] = useTransition();
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
 
 
   const [quizState, setQuizState] = useState<'loading' | 'active' | 'feedback' | 'finished' | 'error'>('loading');
@@ -77,7 +79,7 @@ function QuizComponent() {
     }
 
     try {
-      const newQuestion = await getNewQuestionAction({
+      const newQuestion = await generateQuizQuestion({
         userPerformance: performanceSummary,
         topic: topic || undefined,
         askedQuestions: askedQuestions,
@@ -86,6 +88,13 @@ function QuizComponent() {
       if (!newQuestion) {
         throw new Error("Failed to generate a question.");
       }
+       if (!newQuestion.options.includes(newQuestion.answer)) {
+        const randomIndex = Math.floor(Math.random() * (newQuestion.options.length + 1));
+        newQuestion.options.splice(randomIndex, 0, newQuestion.answer);
+        if(newQuestion.options.length > 4) {
+            newQuestion.options.pop();
+        }
+    }
 
       setCurrentQuestion(newQuestion);
       setAskedQuestions(prev => [...prev, newQuestion.question]);
@@ -108,7 +117,7 @@ function QuizComponent() {
   }, [user]);
 
   const handleFinishQuiz = useCallback(async () => {
-    if (!user) return;
+    if (!user || !firestore) return;
   
     const quizData = {
       userId: user.uid,
@@ -117,7 +126,7 @@ function QuizComponent() {
     };
   
     try {
-      const savedQuizId = await saveQuizAttemptAction({ quizData, attempts: quizHistory });
+      const savedQuizId = await saveQuizAttempt(firestore, quizData, quizHistory);
       setQuizId(savedQuizId);
       localStorage.setItem('quizResults', JSON.stringify({ attempts: quizHistory, quizId: savedQuizId, score }));
       router.push(`/quiz/results`);
@@ -129,7 +138,7 @@ function QuizComponent() {
         description: 'Could not save your quiz results. Please try again.',
       });
     }
-  }, [quizHistory, score, user, router, toast]);
+  }, [quizHistory, score, user, router, toast, firestore]);
 
   const handleSubmit = () => {
     if (!selectedAnswer || !currentQuestion) return;
