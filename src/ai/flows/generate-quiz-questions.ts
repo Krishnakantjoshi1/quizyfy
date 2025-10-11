@@ -17,6 +17,7 @@ const GenerateQuizQuestionInputSchema = z.object({
     .describe(
       'A description of the users performance on prior questions, including topics and difficulty.'
     ),
+  topic: z.string().optional().describe('The topic for the quiz question.'),
 });
 export type GenerateQuizQuestionInput = z.infer<
   typeof GenerateQuizQuestionInputSchema
@@ -45,6 +46,9 @@ const prompt = ai.definePrompt({
   input: {schema: GenerateQuizQuestionInputSchema},
   output: {schema: GenerateQuizQuestionOutputSchema},
   prompt: `You are an expert quiz question generator. Generate a quiz question, with answer options, a correct answer, topic and difficulty based on the user's performance.
+{{#if topic}}
+The quiz topic is: {{{topic}}}
+{{/if}}
 
 User Performance: {{{userPerformance}}}
 

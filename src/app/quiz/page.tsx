@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useTransition, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Check, Loader2, Send, ChevronRight, X } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { Button } from '@/components/ui/button';
@@ -21,24 +21,7 @@ import { Timestamp } from 'firebase/firestore';
 
 const TOTAL_QUESTIONS = 10;
 
-export default function QuizPage() {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [isPending, startTransition] = useTransition();
-  const auth = useAuth();
-  const { user, isUserLoading } = useUser();
-
-
-  const [quizState, setQuizState] = useState<'loading' | 'active' | 'feedback' | 'finished' | 'error'>('loading');
-  const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
-  const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
-  const [questionNumber, setQuestionNumber] = useState(1);
-  const [score, setScore] = useState(0);
-  const [quizHistory, setQuizHistory] = useState<QuizAttempt[]>([]);
-  const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
-  const [quizId, setQuizId] = useState<string | null>(null);
-
-  const QuestionSkeleton = () => (
+const QuestionSkeleton = () => (
     <Card className="w-full max-w-2xl mx-auto animate-pulse">
       <CardHeader>
         <Skeleton className="h-6 w-1/4" />
@@ -57,6 +40,25 @@ export default function QuizPage() {
     </Card>
   );
 
+function QuizComponent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const topic = searchParams.get('topic');
+  const { toast } = useToast();
+  const [isPending, startTransition] = useTransition();
+  const auth = useAuth();
+  const { user, isUserLoading } = useUser();
+
+
+  const [quizState, setQuizState] = useState<'loading' | 'active' | 'feedback' | 'finished' | 'error'>('loading');
+  const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
+  const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
+  const [questionNumber, setQuestionNumber] = useState(1);
+  const [score, setScore] = useState(0);
+  const [quizHistory, setQuizHistory] = useState<QuizAttempt[]>([]);
+  const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
+  const [quizId, setQuizId] = useState<string | null>(null);
+
   useEffect(() => {
     if (!isUserLoading && !user) {
       initiateAnonymousSignIn(auth);
@@ -67,17 +69,21 @@ export default function QuizPage() {
     setQuizState('loading');
     setSelectedAnswer(null);
 
-    let performanceSummary = "This is the first question of the quiz. Please provide a medium-difficulty question on a popular topic like science, history, or geography.";
+    let performanceSummary = `This is the first question of the quiz. Please provide a medium-difficulty question${topic ? ` on the topic of ${topic}` : ' on a popular topic like science, history, or geography'}.`;
+
     if (history.length > 0) {
       const lastAttempt = history[history.length - 1];
-      performanceSummary = `The user has answered ${history.length} question(s). The last question on topic '${lastAttempt.questionData.topic}' with difficulty '${lastAttempt.questionData.difficulty}' was answered ${lastAttempt.isCorrect ? 'correctly' : 'incorrectly'}. Please generate a new question that adapts to this performance.`;
+      performanceSummary = `The user has answered ${history.length} question(s). The last question on topic '${lastAttempt.questionData.topic}' with difficulty '${lastAttempt.questionData.difficulty}' was answered ${lastAttempt.isCorrect ? 'correctly' : 'incorrectly'}. Please generate a new question that adapts to this performance. ${topic ? `The quiz topic is '${topic}'.` : ''}`;
     }
 
     try {
       let newQuestion: QuizQuestion | null = null;
       let retries = 0;
       while(retries < 3 && !newQuestion) {
-        const potentialQuestion = await getNewQuestionAction({ userPerformance: performanceSummary });
+        const potentialQuestion = await getNewQuestionAction({ 
+            userPerformance: performanceSummary,
+            topic: topic || undefined,
+        });
         if (!askedQuestions.includes(potentialQuestion.question)) {
           newQuestion = potentialQuestion;
         }
@@ -98,7 +104,7 @@ export default function QuizPage() {
       });
       setQuizState('error');
     }
-  }, [toast, askedQuestions]);
+  }, [toast, askedQuestions, topic]);
 
   useEffect(() => {
     if(user) {
@@ -215,7 +221,7 @@ export default function QuizPage() {
             <Card className="w-full max-w-2xl mx-auto animate-in fade-in-50 duration-500">
               <CardHeader>
                 <div className="flex justify-between items-center">
-                    <CardTitle className="font-headline text-2xl">{currentQuestion.topic}</CardTitle>
+                    <CardTitle className="font-headline text-2xl">{topic ? topic : currentQuestion.topic}</CardTitle>
                     <Badge variant="outline">{currentQuestion.difficulty}</Badge>
                 </div>
                 <CardDescription className="text-lg pt-4">{currentQuestion.question}</CardDescription>
@@ -272,4 +278,12 @@ export default function QuizPage() {
       </main>
     </div>
   );
+}
+
+export default function QuizPage() {
+  return (
+    <Suspense fallback={<QuestionSkeleton />}>
+      <QuizComponent />
+    </Suspense>
+  )
 }
