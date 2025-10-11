@@ -133,8 +133,8 @@ function QuizComponent() {
     try {
         const savedQuizId = await saveQuizAttempt(firestore, user.uid, quizData);
         setQuizId(savedQuizId);
-        localStorage.setItem('quizResults', JSON.stringify({ attempts: currentHistory, quizId: savedQuizId, score: finalScore }));
-        router.push(`/quiz/results`);
+        localStorage.setItem('quizResults', JSON.stringify({ attempts: currentHistory, quizId: savedQuizId }));
+        setQuizState('finished');
       } catch (error) {
         console.error('Failed to save quiz attempt', error);
         toast({
@@ -143,13 +143,13 @@ function QuizComponent() {
           description: 'Could not save your quiz results. Please try again.',
         });
       }
-  }, [user, router, toast, firestore]);
+  }, [user, toast, firestore]);
 
   const handleSubmit = () => {
     if (!selectedAnswer || !currentQuestion) return;
 
     startTransition(() => {
-      const isCorrect = selectedAnswer.localeCompare(currentQuestion.answer) === 0;
+      const isCorrect = selectedAnswer.localeCompare(currentQuestion.answer, undefined, { sensitivity: 'base' }) === 0;
       let newScore = score;
       if (isCorrect) {
         newScore = score + 1;
@@ -165,7 +165,6 @@ function QuizComponent() {
       setQuizHistory(updatedHistory);
       
       if (questionNumber >= TOTAL_QUESTIONS) {
-        setQuizState('finished');
         handleFinishQuiz(updatedHistory, newScore);
       } else {
         setQuizState('feedback');
@@ -174,10 +173,12 @@ function QuizComponent() {
   };
 
   const handleNextQuestion = () => {
-    if (questionNumber < TOTAL_QUESTIONS) {
-        setQuestionNumber(prev => prev + 1);
-        fetchNextQuestion(quizHistory);
-    }
+    setQuestionNumber(prev => prev + 1);
+    fetchNextQuestion(quizHistory);
+  };
+  
+  const handleShowResults = () => {
+    router.push('/quiz/results');
   };
 
   useEffect(() => {
@@ -216,9 +217,9 @@ function QuizComponent() {
   }
 
   const getOptionClass = (option: string) => {
-    if (quizState !== 'feedback') return '';
-    const isCorrectAnswer = option === currentQuestion?.answer;
-    const isSelectedAnswer = option === selectedAnswer;
+    if (quizState !== 'feedback' && quizState !== 'finished') return '';
+    const isCorrectAnswer = option.localeCompare(currentQuestion?.answer || '', undefined, { sensitivity: 'base' }) === 0;
+    const isSelectedAnswer = option.localeCompare(selectedAnswer || '', undefined, { sensitivity: 'base' }) === 0;
 
     if (isCorrectAnswer) return 'border-green-500 ring-2 ring-green-500 bg-green-500/10';
     if (isSelectedAnswer && !isCorrectAnswer) return 'border-destructive ring-2 ring-destructive bg-destructive/10';
@@ -246,7 +247,7 @@ function QuizComponent() {
           </Card>
         )}
 
-        {(quizState === 'active' || quizState === 'feedback') && currentQuestion && (
+        {(quizState === 'active' || quizState === 'feedback' || quizState === 'finished') && currentQuestion && (
           <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
             <div className="space-y-2">
               <div className="flex justify-between text-sm text-muted-foreground">
@@ -268,7 +269,7 @@ function QuizComponent() {
                 <RadioGroup
                   value={selectedAnswer ?? undefined}
                   onValueChange={setSelectedAnswer}
-                  disabled={quizState === 'feedback'}
+                  disabled={quizState === 'feedback' || quizState === 'finished'}
                   className="space-y-3"
                 >
                   {currentQuestion.options.map((option, index) => (
@@ -283,17 +284,17 @@ function QuizComponent() {
                     >
                       <RadioGroupItem value={option} id={`option-${index}`} />
                       <span>{option}</span>
-                      {quizState === 'feedback' && (
+                      {(quizState === 'feedback' || quizState === 'finished') && (
                         <>
-                          {option === currentQuestion.answer && <Check className="ml-auto h-5 w-5 text-green-500" />}
-                          {option === selectedAnswer && option !== currentQuestion.answer && <X className="ml-auto h-5 w-5 text-destructive" />}
+                          {option.localeCompare(currentQuestion.answer, undefined, { sensitivity: 'base' }) === 0 && <Check className="ml-auto h-5 w-5 text-green-500" />}
+                          {option.localeCompare(selectedAnswer || '', undefined, { sensitivity: 'base' }) === 0 && option.localeCompare(currentQuestion.answer, undefined, { sensitivity: 'base' }) !== 0 && <X className="ml-auto h-5 w-5 text-destructive" />}
                         </>
                       )}
                     </Label>
                   ))}
                 </RadioGroup>
               </CardContent>
-              {quizState === 'feedback' && (
+              {(quizState === 'feedback' || quizState === 'finished') && (
                 <CardContent>
                     <Separator className='my-4' />
                     <div className='flex items-center gap-2 text-lg'>
@@ -328,19 +329,19 @@ function QuizComponent() {
                   </Button>
                 )}
                 {quizState === 'feedback' && (
-                    <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
-                        {isPending && quizState === 'finished' ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          'Next Question'
-                        )}
+                    <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500">
+                        Next Question
                         <ChevronRight className="ml-2 h-4 w-4" />
                     </Button>
                 )}
-                 {quizState === 'finished' && isPending && (
-                  <Button size="lg" disabled className='w-full sm:w-auto'>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Saving Results...
+                 {quizState === 'finished' && (
+                  <Button size="lg" onClick={handleShowResults} className='w-full sm:w-auto' disabled={isPending}>
+                    {isPending ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      'Finish Quiz'
+                    )}
+                    <ChevronRight className="ml-2 h-4 w-4" />
                   </Button>
                  )}
               </CardFooter>

@@ -21,6 +21,7 @@ export interface Quiz {
 
 export interface QuizResults {
     attempts: QuizAttempt[];
-    score: number;
     quizId: string;
 }
+
+    
