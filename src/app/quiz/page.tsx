@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useTransition, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, Check, Loader2, Send, ChevronRight, X } from 'lucide-react';
+import { AlertTriangle, Check, Loader2, Send, ChevronRight, X, Sparkles } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,8 +11,10 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { generateQuizQuestion } from '@/ai/flows/generate-quiz-questions';
+import { generateExplanation } from '@/ai/flows/generate-explanation';
 import { saveQuizAttempt } from '@/lib/mutations';
 import type { QuizQuestion, QuizAttempt, Quiz } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -47,6 +49,7 @@ function QuizComponent() {
   const topic = searchParams.get('topic');
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
+  const [isGeneratingExplanation, setIsGeneratingExplanation] = useState(false);
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
@@ -60,6 +63,9 @@ function QuizComponent() {
   const [quizHistory, setQuizHistory] = useState<QuizAttempt[]>([]);
   const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
   const [quizId, setQuizId] = useState<string | null>(null);
+  const [explanation, setExplanation] = useState<string | null>(null);
+  const [isExplanationDialogOpen, setIsExplanationDialogOpen] = useState(false);
+
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -119,25 +125,26 @@ function QuizComponent() {
   const handleFinishQuiz = useCallback(async () => {
     if (!user || !firestore) return;
   
-    const quizData = {
-      userId: user.uid,
-      score: score,
-      totalQuestions: TOTAL_QUESTIONS,
-    };
+    const quizData: Omit<Quiz, 'id' | 'startTime' | 'endTime'> = {
+        userId: user.uid,
+        score: score,
+        totalQuestions: TOTAL_QUESTIONS,
+        attempts: quizHistory,
+      };
   
     try {
-      const savedQuizId = await saveQuizAttempt(firestore, quizData, quizHistory);
-      setQuizId(savedQuizId);
-      localStorage.setItem('quizResults', JSON.stringify({ attempts: quizHistory, quizId: savedQuizId, score }));
-      router.push(`/quiz/results`);
-    } catch (error) {
-      console.error('Failed to save quiz attempt', error);
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: 'Could not save your quiz results. Please try again.',
-      });
-    }
+        const savedQuizId = await saveQuizAttempt(firestore, quizData, quizHistory);
+        setQuizId(savedQuizId);
+        localStorage.setItem('quizResults', JSON.stringify({ attempts: quizHistory, quizId: savedQuizId, score }));
+        router.push(`/quiz/results`);
+      } catch (error) {
+        console.error('Failed to save quiz attempt', error);
+        toast({
+          variant: 'destructive',
+          title: 'Error',
+          description: 'Could not save your quiz results. Please try again.',
+        });
+      }
   }, [quizHistory, score, user, router, toast, firestore]);
 
   const handleSubmit = () => {
@@ -166,6 +173,31 @@ function QuizComponent() {
     } else {
       setQuestionNumber(prev => prev + 1);
       fetchNextQuestion(quizHistory);
+    }
+  };
+
+  const handleExplain = async () => {
+    if (!currentQuestion || !selectedAnswer) return;
+    setIsGeneratingExplanation(true);
+    setExplanation(null);
+    try {
+        const result = await generateExplanation({
+            question: currentQuestion.question,
+            answer: currentQuestion.answer,
+            userAnswer: selectedAnswer,
+            options: currentQuestion.options,
+        });
+        setExplanation(result.explanation);
+        setIsExplanationDialogOpen(true);
+    } catch (error) {
+        console.error("Error generating explanation:", error);
+        toast({
+            variant: "destructive",
+            title: "Error",
+            description: "Could not generate an explanation at this time.",
+        });
+    } finally {
+        setIsGeneratingExplanation(false);
     }
   };
 
@@ -255,7 +287,7 @@ function QuizComponent() {
                   ))}
                 </RadioGroup>
               </CardContent>
-              <CardFooter>
+              <CardFooter className="flex justify-between">
                 {quizState === 'active' && (
                   <Button size="lg" onClick={handleSubmit} disabled={!selectedAnswer || isPending}>
                     {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
@@ -263,20 +295,39 @@ function QuizComponent() {
                   </Button>
                 )}
                 {quizState === 'feedback' && (
-                  <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
-                     {isPending && quizState === 'finished' ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                     ) : (
-                       questionNumber === TOTAL_QUESTIONS ? 'Finish Quiz' : 'Next Question'
-                     )}
-                    {!(isPending && quizState === 'finished') && <ChevronRight className="ml-2 h-4 w-4" />}
-                  </Button>
+                    <div className='flex gap-2'>
+                        <Button size="lg" onClick={handleNextQuestion} className="bg-primary animate-in fade-in-0 duration-500" disabled={isPending}>
+                            {isPending && quizState === 'finished' ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                            questionNumber === TOTAL_QUESTIONS ? 'Finish Quiz' : 'Next Question'
+                            )}
+                            {!(isPending && quizState === 'finished') && <ChevronRight className="ml-2 h-4 w-4" />}
+                        </Button>
+                        <Button size="lg" variant="outline" onClick={handleExplain} disabled={isGeneratingExplanation}>
+                            {isGeneratingExplanation ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                            Explain Answer
+                        </Button>
+                    </div>
                 )}
               </CardFooter>
             </Card>
           </div>
         )}
       </main>
+      <AlertDialog open={isExplanationDialogOpen} onOpenChange={setIsExplanationDialogOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Explanation</AlertDialogTitle>
+                    <AlertDialogDescription className="text-foreground whitespace-pre-wrap">
+                        {explanation}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogAction onClick={() => setIsExplanationDialogOpen(false)}>Close</AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     </div>
   );
 }
