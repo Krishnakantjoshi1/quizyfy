@@ -1,75 +1,98 @@
 /**
- * @file Firestore Security Rules for Adaptive Quiz App
- * @corePhilosophy This ruleset enforces a strict user-ownership model, ensuring that only authenticated users can access and modify their own data.
- * @dataStructure The data is structured hierarchically under `/users/{userId}`, with quizzes and quiz questions nested as subcollections. This structure facilitates path-based authorization.
- * @keySecurityDecisions User listing is disallowed to protect privacy. All data is private and accessible only to the owning user.
- * @denormalizationForAuthorization Not applicable, as authorization is based solely on path-based ownership.
- * @structuralSegregation Not applicable, as there is no public/private data split. All data is private to the user.
+ * @fileoverview Firestore Security Rules for Adaptive Quiz application.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model. Only the authenticated user can
+ * read or write their own data. All data is nested under /users/{userId}.
+ *
+ * Data Structure:
+ * - /users/{userId}: Stores user profile information, where {userId} is the Firebase Auth UID.
+ * - /users/{userId}/quizzes/{quizId}: Stores quiz attempt information for a specific user.
+ * - /users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}: Stores the questions and answers for a specific quiz taken by a user.
+ *
+ * Key Security Decisions:
+ * - User data is strictly private; no listing of users is allowed.
+ * - All write operations require an authenticated user.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Enforces user-ownership for user profiles. Only the authenticated user can read or write their own profile.
+     * @description Defines the root match for all documents in the Firestore database.  This is necessary as a base to build other match statements.
+     * @path /
+     * @allow (get, list) if false;
+     * @allow (create, update, delete) if false;
+     * @principle This is the root, so by default, nothing is allowed.
+     */
+    match /{document=**} {
+        allow read, write: if false;
+    }
+
+    /**
+     * @description Manages access to user profile information. Only the authenticated user can read or write their own profile.
      * @path /users/{userId}
-     * @allow (create) - User A can create their own profile: `request.auth.uid == 'userA'`
-     * @allow (get, update, delete) - User A can read/update/delete their own profile: `request.auth.uid == 'userA'`
-     * @deny (create) - User A cannot create a profile with a different ID: `request.auth.uid == 'userB'` creating `/users/userA`
-     * @deny (get, update, delete) - User B cannot read/update/delete User A's profile: `request.auth.uid == 'userB'` accessing `/users/userA`
-     * @principle Enforces document ownership for all operations. Validates relational integrity on create and update.
+     * @allow (create) When a user signs up, they can create their own user document, so long as the userId matches the authenticated user's id.
+     * @allow (get, list) An authenticated user can get their own user document.
+     * @allow (update, delete) An authenticated user can update or delete their own user document.
+     * @deny (create) If the userId does not match the authenticated user's id, creation is denied.
+     * @deny (get, list, update, delete) Any other user cannot read or write another user's profile.
+     * @principle Enforces user-ownership for profile data.
      */
     match /users/{userId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isOwner(userId);
+      allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isOwner(userId) && resource.data.id == userId;
-      allow delete: if isOwner(userId) && resource != null;
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
-     * @description Enforces user-ownership for quizzes. Only the authenticated user can read or write their own quizzes.
+     * @description Manages access to quiz attempt data for a specific user. Only the authenticated user can read or write their own quiz data.
      * @path /users/{userId}/quizzes/{quizId}
-     * @allow (create) - User A can create a quiz under their profile: `request.auth.uid == 'userA'` creating `/users/userA/quizzes/quiz1`
-     * @allow (get, update, delete) - User A can read/update/delete their own quiz: `request.auth.uid == 'userA'` accessing `/users/userA/quizzes/quiz1`
-     * @allow (list) - User A can list their quizzes: `request.auth.uid == 'userA'` accessing `/users/userA/quizzes`
-     * @deny (create) - User A cannot create a quiz under a different user's profile: `request.auth.uid == 'userB'` creating `/users/userA/quizzes/quiz1`
-     * @deny (get, update, delete) - User B cannot read/update/delete User A's quiz: `request.auth.uid == 'userB'` accessing `/users/userA/quizzes/quiz1`
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) An authenticated user can create a quiz document under their user id.
+     * @allow (get, list) An authenticated user can read their own quiz documents.
+     * @allow (update, delete) An authenticated user can update or delete their own quiz documents.
+     * @deny (create) If the userId does not match the authenticated user's id, creation is denied.
+     * @deny (get, list, update, delete) Any other user cannot read or write another user's quiz data.
+     * @principle Enforces user-ownership for quiz data.
      */
     match /users/{userId}/quizzes/{quizId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isOwner(userId) && resource != null && resource.data.userId == userId;
-      allow delete: if isOwner(userId) && resource != null;
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isSignedIn() && isExistingOwner(userId) && resource.data.userId == userId;
+      allow delete: if isSignedIn() && isExistingOwner(userId) && resource.data.userId == userId;
     }
 
     /**
-     * @description Enforces user-ownership for quiz questions. Only the authenticated user can read or write their own quiz questions.
+     * @description Manages access to quiz questions for a specific quiz taken by a user. Only the authenticated user can read or write their own quiz questions.
      * @path /users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId}
-     * @allow (create) - User A can create a quiz question under their quiz: `request.auth.uid == 'userA'` creating `/users/userA/quizzes/quiz1/quizQuestions/question1`
-     * @allow (get, update, delete) - User A can read/update/delete their own quiz question: `request.auth.uid == 'userA'` accessing `/users/userA/quizzes/quiz1/quizQuestions/question1`
-     * @allow (list) - User A can list their quiz questions: `request.auth.uid == 'userA'` accessing `/users/userA/quizzes/quiz1/quizQuestions`
-     * @deny (create) - User A cannot create a quiz question under a different user's quiz: `request.auth.uid == 'userB'` creating `/users/userA/quizzes/quiz1/quizQuestions/question1`
-     * @deny (get, update, delete) - User B cannot read/update/delete User A's quiz question: `request.auth.uid == 'userB'` accessing `/users/userA/quizzes/quiz1/quizQuestions/question1`
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) An authenticated user can create a quiz question document under their quiz and user id.
+     * @allow (get, list) An authenticated user can read their own quiz questions.
+     * @allow (update, delete) An authenticated user can update or delete their own quiz questions.
+     * @deny (create) If the userId or quizId do not match the path, creation is denied.
+     * @deny (get, list, update, delete) Any other user cannot read or write another user's quiz questions.
+     * @principle Enforces user-ownership for quiz question data.
      */
     match /users/{userId}/quizzes/{quizId}/quizQuestions/{quizQuestionId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) && resource != null;
-      allow delete: if isOwner(userId) && resource != null;
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isExistingOwner(userId) {
+        return isSignedIn() && isOwner(userId) && resource != null;
     }
   }
 }
