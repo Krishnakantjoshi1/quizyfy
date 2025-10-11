@@ -72,6 +72,8 @@ export default function ResultsPage() {
     feedback = { title: "Good Job!", message: "You're building a solid foundation. Keep practicing!", color: "text-blue-500" };
   }
 
+  const quizTopic = results[0]?.questionData?.topic || '';
+
   return (
     <div className="flex flex-col min-h-screen bg-muted/20">
       <SiteHeader />
@@ -101,7 +103,7 @@ export default function ResultsPage() {
                 <h2 className="text-2xl font-headline font-semibold">Review Your Answers</h2>
                 <div className="flex gap-2">
                     <Button asChild>
-                        <Link href="/quiz">
+                        <Link href={`/quiz?topic=${encodeURIComponent(quizTopic)}`}>
                             <Repeat className="mr-2 h-4 w-4" />
                             Play Again
                         </Link>
