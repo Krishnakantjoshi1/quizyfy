@@ -16,7 +16,6 @@ import { Badge } from '@/components/ui/badge';
 export default function ResultsPage() {
   const router = useRouter();
   const [results, setResults] = useState<QuizAttempt[] | null>(null);
-  const [score, setScore] = useState(0);
   const [quizId, setQuizId] = useState<string | null>(null);
   const [isClient, setIsClient] = useState(false);
 
@@ -26,7 +25,6 @@ export default function ResultsPage() {
     if (resultsData) {
       const parsedResults: QuizResults = JSON.parse(resultsData);
       setResults(parsedResults.attempts);
-      setScore(parsedResults.score);
       setQuizId(parsedResults.quizId);
       // It's good practice to clean up local storage after use
       // localStorage.removeItem('quizResults');
@@ -63,7 +61,8 @@ export default function ResultsPage() {
     );
   }
 
-  const accuracy = results.length > 0 ? (score / results.length) * 100 : 0;
+  const finalScore = results.filter(attempt => attempt.isCorrect).length;
+  const accuracy = results.length > 0 ? (finalScore / results.length) * 100 : 0;
   let feedback = { title: "Great Effort!", message: "Every attempt is a step forward. Keep learning!", color: "text-orange-500" };
 
   if (accuracy >= 80) {
@@ -89,7 +88,7 @@ export default function ResultsPage() {
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4 text-center">
                 <div className="p-4 bg-muted/50 rounded-lg">
                     <p className="text-sm text-muted-foreground">Final Score</p>
-                    <p className="text-4xl font-bold">{score} / {results.length}</p>
+                    <p className="text-4xl font-bold">{finalScore} / {results.length}</p>
                 </div>
                 <div className="p-4 bg-muted/50 rounded-lg">
                     <p className="text-sm text-muted-foreground">Accuracy</p>
