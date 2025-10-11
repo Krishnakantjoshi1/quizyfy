@@ -19,7 +19,7 @@ import { useAuth, useUser } from '@/firebase';
 import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
 import { Timestamp } from 'firebase/firestore';
 
-const TOTAL_QUESTIONS = 10;
+const TOTAL_QUESTIONS = process.env.NEXT_PUBLIC_TOTAL_QUESTIONS ? parseInt(process.env.NEXT_PUBLIC_TOTAL_QUESTIONS, 10) : 10;
 
 const QuestionSkeleton = () => (
     <Card className="w-full max-w-2xl mx-auto animate-pulse">
